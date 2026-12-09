@@ -6,6 +6,8 @@
         "it-CH"
     ],
     "messages": {
+        "start.no_game": "Nessun {0} accanto a questo programma ({1}). Metti darner.exe nella cartella del gioco, accanto a {0}, e avvialo di nuovo.",
+        "start.press_enter_to_close": "Premi Invio per chiudere questa finestra.",
         "advisor.help.adjust_vram_limit": "REGOLA IL LIMITE DI MEMORIA VIDEO IN F1, O ABBASSA LA QUALITÀ DELLE TEXTURE",
         "advisor.help.close_background_apps_if_cpu_bound": "CHIUDI LE APP IN BACKGROUND. ABBASSARE LA GRAFICA NON AIUTA",
         "advisor.help.enable_frame_generation": "ATTIVA LA GENERAZIONE DI FOTOGRAMMI IN F1",

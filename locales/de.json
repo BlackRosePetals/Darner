@@ -9,6 +9,8 @@
         "de-LU"
     ],
     "messages": {
+        "start.no_game": "Keine {0} neben diesem Programm ({1}). Lege darner.exe in den Ordner des Spiels, neben {0}, und starte es erneut.",
+        "start.press_enter_to_close": "Drücke die Eingabetaste, um dieses Fenster zu schließen.",
         "advisor.help.adjust_vram_limit": "VIDEOSPEICHER-LIMIT IN F1 ANPASSEN ODER TEXTURQUALITÄT SENKEN",
         "advisor.help.close_background_apps_if_cpu_bound": "HINTERGRUND-APPS SCHLIESSEN. NIEDRIGERE GRAFIK HILFT NICHT",
         "advisor.help.enable_frame_generation": "FRAME GENERATION IN F1 EINSCHALTEN",

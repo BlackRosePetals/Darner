@@ -9,6 +9,8 @@
         "zh-Hans-SG"
     ],
     "messages": {
+        "start.no_game": "此程序旁没有 {0}（{1}）。请把 darner.exe 放进游戏文件夹，与 {0} 放在一起，然后重新启动。",
+        "start.press_enter_to_close": "按 Enter 关闭此窗口。",
         "advisor.help.adjust_vram_limit": "在 F1 中调节显存上限，或降低纹理质量",
         "advisor.help.close_background_apps_if_cpu_bound": "关闭后台应用。降低画质无法缓解 CPU 瓶颈",
         "advisor.help.enable_frame_generation": "在 F1 开启帧生成",

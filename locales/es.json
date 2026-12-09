@@ -7,6 +7,8 @@
         "es-419"
     ],
     "messages": {
+        "start.no_game": "No hay {0} junto a este programa ({1}). Pon darner.exe en la carpeta del juego, junto a {0}, y vuelve a iniciarlo.",
+        "start.press_enter_to_close": "Pulsa Intro para cerrar esta ventana.",
         "advisor.help.adjust_vram_limit": "AJUSTA EL LÍMITE DE MEMORIA DE VÍDEO EN F1 O BAJA LAS TEXTURAS",
         "advisor.help.close_background_apps_if_cpu_bound": "CIERRA APPS EN SEGUNDO PLANO. BAJAR LOS GRÁFICOS NO AYUDARÁ",
         "advisor.help.enable_frame_generation": "ACTIVA LA GENERACIÓN DE FOTOGRAMAS EN F1",

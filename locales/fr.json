@@ -9,6 +9,8 @@
         "fr-LU"
     ],
     "messages": {
+        "start.no_game": "Aucun {0} à côté de ce programme ({1}). Placez darner.exe dans le dossier du jeu, à côté de {0}, puis relancez-le.",
+        "start.press_enter_to_close": "Appuyez sur Entrée pour fermer cette fenêtre.",
         "advisor.help.adjust_vram_limit": "RÉGLEZ LA LIMITE DE MÉMOIRE VIDÉO DANS F1, OU BAISSEZ LES TEXTURES",
         "advisor.help.close_background_apps_if_cpu_bound": "FERMEZ LES APPS EN ARRIÈRE-PLAN. BAISSER LES GRAPHISMES N'AIDERA PAS",
         "advisor.help.enable_frame_generation": "ACTIVEZ LA GÉNÉRATION D'IMAGES DANS F1",

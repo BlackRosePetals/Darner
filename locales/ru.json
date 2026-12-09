@@ -3,6 +3,8 @@
   "name": "Русский",
   "aliases": ["ru-RU", "ru-BY", "ru-KZ", "ru-UA"],
   "messages": {
+    "start.no_game": "Рядом с этой программой нет {0} ({1}). Положите darner.exe в папку игры, рядом с {0}, и запустите снова.",
+    "start.press_enter_to_close": "Нажмите Enter, чтобы закрыть это окно.",
     "advisor.help.adjust_vram_limit": "НАСТРОЙТЕ ЛИМИТ ВИДЕОПАМЯТИ В F1 ИЛИ СНИЗЬТЕ КАЧЕСТВО ТЕКСТУР",
     "advisor.help.close_background_apps_if_cpu_bound": "ЗАКРОЙТЕ ФОНОВЫЕ ПРИЛОЖЕНИЯ. СНИЖЕНИЕ ГРАФИКИ НЕ ПОМОЖЕТ",
     "advisor.help.enable_frame_generation": "ВКЛЮЧИТЕ ГЕНЕРАЦИЮ КАДРОВ В F1",

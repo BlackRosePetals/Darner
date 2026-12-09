@@ -8,6 +8,8 @@
         "zh-CHT"
     ],
     "messages": {
+        "start.no_game": "此程式旁沒有 {0}（{1}）。請把 darner.exe 放進遊戲資料夾，與 {0} 放在一起，然後重新啟動。",
+        "start.press_enter_to_close": "按 Enter 關閉此視窗。",
         "advisor.help.adjust_vram_limit": "在 F1 調整顯示記憶體上限，或降低材質品質",
         "advisor.help.close_background_apps_if_cpu_bound": "關閉背景應用程式。降低畫質沒有幫助",
         "advisor.help.enable_frame_generation": "在 F1 開啟畫格生成",

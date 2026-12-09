@@ -6,6 +6,8 @@
         "en-GB"
     ],
     "messages": {
+        "start.no_game": "No {0} beside this program ({1}). Put darner.exe into the game's folder, beside {0}, and start it again.",
+        "start.press_enter_to_close": "Press Enter to close this window.",
         "advisor.help.adjust_vram_limit": "ADJUST VIDEO MEMORY LIMIT IN F1, OR LOWER TEXTURE QUALITY",
         "advisor.help.close_background_apps_if_cpu_bound": "CLOSE BACKGROUND APPS. LOWER GRAPHICS WILL NOT HELP",
         "advisor.help.enable_frame_generation": "TURN ON FRAME GENERATION IN F1",

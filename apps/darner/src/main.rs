@@ -5,6 +5,7 @@
 
 mod advisor;
 mod agility;
+mod bare_start;
 mod census;
 mod copyback;
 mod display_rows;
@@ -250,10 +251,33 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
 }
 
 fn main() -> Result<()> {
+    // Started with nothing after its name (a double click): the game (`bare_start`).
+    let given: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let bare = given.len() == 1;
+    let args = if bare {
+        match bare_start::play_args(&given[0]) {
+            Ok(args) => args,
+            Err(text) => {
+                bare_start::say_and_hold(&text);
+                std::process::exit(1);
+            }
+        }
+    } else {
+        given
+    };
+    let result = start(args);
+    if bare && let Err(e) = &result {
+        bare_start::say_and_hold(&format!("{e:?}"));
+    }
+    result
+}
+
+/// The program's work for the command line `args` (the program's name first).
+fn start(args: Vec<std::ffi::OsString>) -> Result<()> {
     // The folders picked in F1 (Tools) into the environment, and their files moved the first
     // start after a pick (`darner_core::folders`), before anything reads them or starts a thread.
     // Not for help, nor for F1's log zip, which runs beside the game and must move nothing.
-    let asks_help = std::env::args().skip(1).any(|a| matches!(a.as_str(), "-h" | "--help" | "-V" | "--version" | "help" | "zip-logs"));
+    let asks_help = args.iter().skip(1).any(|a| matches!(a.to_str(), Some("-h" | "--help" | "-V" | "--version" | "help" | "zip-logs")));
     // SAFETY: no other thread yet.
     let folder_lines = if asks_help { Vec::new() } else { unsafe { darner_core::folders::apply() } };
     agility::choose();
@@ -263,7 +287,7 @@ fn main() -> Result<()> {
     }
     darner_tracy::thread_name("darner-main");
     darner_tracy::wait_for_profiler();
-    let cli = Cli::parse();
+    let cli = Cli::parse_from(args);
     darner_core::i18n::initialize(cli.lang.as_deref());
     match cli.command {
         Command::Inspect {

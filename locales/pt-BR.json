@@ -5,6 +5,8 @@
         "pt"
     ],
     "messages": {
+        "start.no_game": "Nenhum {0} ao lado deste programa ({1}). Coloque o darner.exe na pasta do jogo, ao lado de {0}, e inicie-o novamente.",
+        "start.press_enter_to_close": "Pressione Enter para fechar esta janela.",
         "advisor.help.adjust_vram_limit": "AJUSTE O LIMITE DE MEMÓRIA DE VÍDEO NO F1 OU REDUZA AS TEXTURAS",
         "advisor.help.close_background_apps_if_cpu_bound": "FECHE APPS EM SEGUNDO PLANO. REDUZIR OS GRÁFICOS NÃO VAI AJUDAR",
         "advisor.help.enable_frame_generation": "ATIVE A GERAÇÃO DE QUADROS NO F1",

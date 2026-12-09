@@ -6,6 +6,8 @@
         "tr-CY"
     ],
     "messages": {
+        "start.no_game": "Bu programın yanında {0} yok ({1}). darner.exe dosyasını oyunun klasörüne, {0} dosyasının yanına koyun ve yeniden başlatın.",
+        "start.press_enter_to_close": "Bu pencereyi kapatmak için Enter tuşuna basın.",
         "advisor.help.adjust_vram_limit": "F1'DE VİDEO BELLEĞİ SINIRINI AYARLA VEYA DOKU KALİTESİNİ DÜŞÜR",
         "advisor.help.close_background_apps_if_cpu_bound": "ARKA PLAN UYGULAMALARINI KAPAT. GRAFİKLERİ DÜŞÜRMEK İŞE YARAMAZ",
         "advisor.help.enable_frame_generation": "F1'DE KARE OLUŞTURMAYI AÇ",

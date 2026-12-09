@@ -5,6 +5,8 @@
         "pl-PL"
     ],
     "messages": {
+        "start.no_game": "Brak {0} obok tego programu ({1}). Umieść darner.exe w folderze gry, obok {0}, i uruchom go ponownie.",
+        "start.press_enter_to_close": "Naciśnij Enter, aby zamknąć to okno.",
         "advisor.help.adjust_vram_limit": "ZMIEŃ LIMIT PAMIĘCI WIDEO W F1 LUB OBNIŻ JAKOŚĆ TEKSTUR",
         "advisor.help.close_background_apps_if_cpu_bound": "ZAMKNIJ APLIKACJE W TLE. NIŻSZA GRAFIKA NIE POMOŻE",
         "advisor.help.enable_frame_generation": "WŁĄCZ GENEROWANIE KLATEK W F1",
