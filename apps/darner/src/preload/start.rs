@@ -5,11 +5,15 @@
 //! darner.exe, or one whose cache has the game's list of pipelines but none made from it,
 //! preloads by itself (`DARNER_FIRST_START_PRELOAD=0`: only when asked for).
 //!
-//! The preload runs as `darner preload` in a process of its own, in this console, and the
-//! game starts after it whatever came of it. A finished preload leaves a mark,
-//! `warmed/<hash of darner.exe>` in the cache folder, so the next start does not preload again.
+//! The preload runs as `darner preload` in a process of its own, shown in Darner's preload
+//! window (`preload_ui`: its progress, PLAY NOW and QUIT; its lines also go to this console).
+//! The game starts after it whatever came of it, unless QUIT was pressed or the window
+//! closed. A finished preload leaves a mark, `warmed/<hash of darner.exe>` in the cache
+//! folder, so the next start does not preload again; one stopped by PLAY NOW or QUIT leaves
+//! where it stood (`DARNER_PRELOAD_RESUME=1`, `preload_resume`).
 
 use std::path::{Path, PathBuf};
+#[cfg(not(windows))]
 use std::process::Command;
 
 use anyhow::{Context, Result};
@@ -152,6 +156,11 @@ pub(crate) fn before_run(exe: &Path) {
     }
     let mark = mark();
     let resume = mark.as_deref().filter(|m| !m.is_file()).and_then(resumed);
+    // What the window says of an earlier preload that stopped.
+    let open = match &resume {
+        Some(crate::preload_resume::Resume::Open(left)) => Some(*left),
+        _ => None,
+    };
     let dir = crate::run::pipelines_for(Some(exe)).ok();
     let decision = decide(
         explicit,
@@ -167,15 +176,82 @@ pub(crate) fn before_run(exe: &Path) {
     }
     let began = std::time::Instant::now();
     let scope = dir.as_deref().map_or("--all", crate::preload_scope::current_argument);
-    let done = std::env::current_exe().and_then(|program| {
-        Command::new(program).arg("preload").arg(exe).arg(scope).arg("--record").status()
-    });
+    let Some(done) = run_preload(exe, scope, open, mark.as_deref(), began) else { return };
+    if !matches!(&done, Ok(s) if s.success()) {
+        keep_progress(mark.as_deref());
+    }
     let minutes = format!("{:.1}", began.elapsed().as_secs_f64() / 60.0);
     match done {
         Ok(s) if s.success() => println!("{}", i18n::format("preload.start.finished", &[&minutes])),
         Ok(s) => println!("{}", i18n::format("preload.start.stopped", &[&s, &minutes])),
         Err(e) => println!("{}", i18n::format("preload.start.spawn_failed", &[&e])),
     }
+}
+
+/// Runs `darner preload <exe> <scope> --record` in Darner's preload window, which says how
+/// far it is and has PLAY NOW and QUIT. `None`: PLAY NOW stopped it, what was made is kept
+/// and the game starts now. QUIT (or the window closed) keeps it too and ends this start
+/// without the game.
+#[cfg(windows)]
+fn run_preload(
+    exe: &Path,
+    scope: &str,
+    open: Option<Option<crate::preload_resume::Left>>,
+    mark: Option<&Path>,
+    began: std::time::Instant,
+) -> Option<std::io::Result<std::process::ExitStatus>> {
+    use crate::preload_ui::{self, Outcome};
+    if let Some(left) = open {
+        preload_ui::set_resume(left);
+    }
+    let program = match std::env::current_exe() {
+        Ok(program) => program,
+        Err(e) => return Some(Err(e)),
+    };
+    match preload_ui::run(&program, exe, scope) {
+        Outcome::Finished(done) => Some(done),
+        Outcome::PlayNow => {
+            keep_progress(mark);
+            let minutes = format!("{:.1}", began.elapsed().as_secs_f64() / 60.0);
+            println!("{}", i18n::format("preload.start.play_now", &[&minutes]));
+            None
+        }
+        Outcome::Quit => {
+            keep_progress(mark);
+            println!("{}", i18n::text("preload.start.quit"));
+            std::process::exit(0);
+        }
+    }
+}
+
+/// Without Darner's window (not Windows): the preload in this console, to its end.
+#[cfg(not(windows))]
+fn run_preload(
+    exe: &Path,
+    scope: &str,
+    _open: Option<Option<crate::preload_resume::Left>>,
+    _mark: Option<&Path>,
+    _began: std::time::Instant,
+) -> Option<std::io::Result<std::process::ExitStatus>> {
+    Some(std::env::current_exe().and_then(|program| Command::new(program).arg("preload").arg(exe).arg(scope).arg("--record").status()))
+}
+
+/// `DARNER_PRELOAD_RESUME=1`: a preload that stopped early (PLAY NOW, QUIT, or it failed)
+/// leaves where it stood beside the mark (`preload_resume`), as the window read it, for the
+/// next start to say how much is left. A record that cannot be written is said and costs
+/// nothing: the next start preloads as it always did.
+fn keep_progress(mark: Option<&Path>) {
+    #[cfg(windows)]
+    {
+        let Some(mark) = mark.filter(|_| crate::preload_resume::on()) else { return };
+        let partial = crate::preload_ui::partial();
+        if let Err(e) = crate::preload_resume::write(mark, &partial) {
+            println!("DARNER_PRELOAD_RESUME: could not write {}: {e}", crate::preload_resume::path_for(mark).display());
+        }
+    }
+    // Without the window the preload's own record (`preload.rs` `Progress::keep`) stands.
+    #[cfg(not(windows))]
+    let _ = mark;
 }
 
 /// The pipelines' folder's entries `clear_shaders` deletes: the blobs' folders (`blobs-*`),

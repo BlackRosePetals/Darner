@@ -14,8 +14,9 @@
 //! so a preload stopped half way goes on from there, and one after an update
 //! that did not change the translator makes nothing again.
 //!
-//! The base has no launcher window: the preload runs in the console of
-//! `darner run` (`preload::start`) or of a shell, and prints its progress there.
+//! A start's preload (`preload::start`) is shown in Darner's preload window
+//! (`preload_ui`), which reads the progress lines printed here; from a shell the
+//! preload prints them in its console.
 //! Its switches: `DARNER_PRELOAD_JOBS` (or `--jobs`), `DARNER_PRELOAD_EARLY_FIRST`
 //! (`preload_scope`), `DARNER_PRELOAD_RESUME` (`preload_resume`),
 //! `DARNER_PRELOAD_CONTROLS` and `DARNER_PRELOAD_LOAD` (`preload_gate`),
@@ -177,6 +178,12 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// A step's progress line, `<what>: <n> of <total>, <s> s`; the start's preload window
+/// (`preload_ui`) reads it.
+pub(crate) fn progress_text(what: &str, n: usize, total: usize, secs: f64) -> String {
+    format!("{what}: {n} of {total}, {secs:.0} s")
+}
+
 /// The progress lines of a step, across its threads, and the resume record kept with them.
 struct Progress<'a> {
     began: Instant,
@@ -201,7 +208,7 @@ impl<'a> Progress<'a> {
         if progress_due(n, last.0, self.total, since) {
             *last = (n, now.as_millis() as u64);
             drop(last);
-            println!("{}: {n} of {}, {:.0} s", self.what, self.total, now.as_secs_f64());
+            println!("{}", progress_text(self.what, n, self.total, now.as_secs_f64()));
             self.keep(n, false);
         }
     }
