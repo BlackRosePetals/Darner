@@ -283,6 +283,11 @@ fn hook(hwnd: HWND) {
                 .insert(hwnd as usize, replaced);
         }
     }
+    // The game's own icon on its window and the taskbar (`super::icon`), not darner.exe's.
+    // SAFETY: a plain query on a window of this thread.
+    if unsafe { wm::GetParent(hwnd) }.is_null() {
+        super::icon::start(hwnd);
+    }
     super::theme::apply(hwnd);
     detach_ime(hwnd);
     super::ime::english_layout(hwnd);

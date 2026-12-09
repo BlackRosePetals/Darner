@@ -2626,6 +2626,16 @@ fn should_hide_pad_cursor(message: u32, lparam: isize, foreground: bool) -> bool
     message == wm::WM_SETCURSOR && foreground && (lparam as u16) == wm::HTCLIENT as u16
 }
 
+/// Whether the pointer over the window's client area is the arrow: while the F1 menu is
+/// open, whatever the input mode (as Darner's window has it), so its tabs, rows and buttons
+/// can be clicked. With mouse and keyboard off the pad's hidden pointer is otherwise kept, and
+/// with them on the capture is let go but the window names no pointer of its own.
+#[cfg(windows)]
+fn menu_arrow(message: u32, lparam: isize, menu_open: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging as wm;
+    menu_open && message == wm::WM_SETCURSOR && (lparam as u16) == wm::HTCLIENT as u16
+}
+
 #[cfg(windows)]
 pub fn handle_window_message(
     hwnd: windows_sys::Win32::Foundation::HWND,
@@ -2636,6 +2646,12 @@ pub fn handle_window_message(
     use windows_sys::Win32::UI::WindowsAndMessaging as wm;
 
     reconcile_thread_cursor();
+
+    if menu_arrow(message, lparam, crate::settings::is_open()) {
+        // SAFETY: the system's own arrow; setting the pointer for this window's message.
+        unsafe { wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)) };
+        return true;
+    }
 
     let target = hwnd as usize;
     let cleared_raw_target = if matches!(message, wm::WM_DESTROY | wm::WM_NCDESTROY) {
@@ -3552,6 +3568,11 @@ mod tests {
         assert!(!should_hide_pad_cursor(wm::WM_SETCURSOR, wm::HTCAPTION as isize, true));
         assert!(!should_hide_pad_cursor(wm::WM_SETCURSOR, wm::HTLEFT as isize, true));
         assert!(!should_hide_pad_cursor(wm::WM_SETCURSOR, wm::HTCLIENT as isize, false));
+        // F1 open: the arrow over the client area, the frame's own pointers elsewhere.
+        assert!(menu_arrow(wm::WM_SETCURSOR, wm::HTCLIENT as isize, true));
+        assert!(!menu_arrow(wm::WM_SETCURSOR, wm::HTCLIENT as isize, false));
+        assert!(!menu_arrow(wm::WM_SETCURSOR, wm::HTLEFT as isize, true));
+        assert!(!menu_arrow(wm::WM_MOUSEMOVE, wm::HTCLIENT as isize, true));
         assert!(!should_hide_pad_cursor(wm::WM_MOUSEMOVE, wm::HTCLIENT as isize, true));
     }
 
