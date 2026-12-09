@@ -49,6 +49,49 @@ pub const PRELOAD_WORKERS: &[(&str, &str)] = &[
 ];
 const ON_OFF: &[(&str, &str)] = &[("1", "menu.choice.on"), ("0", "menu.choice.off")];
 
+/// Darner's PRESETS row (`super::picture`): CUSTOM, then from the most
+/// frames to the best picture.
+const PICTURE_PRESETS: &[(&str, &str)] = &[
+    ("custom", "look.start.picture_preset.custom"),
+    ("ultra", "look.start.picture_preset.ultra"),
+    ("low", "look.start.picture_preset.low"),
+    ("medium", "look.start.picture_preset.medium"),
+    ("high", "look.start.picture_preset.high"),
+    ("veryhigh", "look.start.picture_preset.veryhigh"),
+    ("max", "look.start.picture_preset.max"),
+];
+
+/// Darner's TEXTURE LOD BIAS values (`darner_gpu::mip_bias`): off (the
+/// title's own), NVIDIA's advice for the upscaler, its softer form, or an
+/// offset.
+const MIP_BIASES: &[(&str, &str)] = &[
+    ("", "menu.choice.off"),
+    ("auto", "look.start.mip_bias.auto"),
+    ("auto-soft", "look.start.mip_bias.auto_soft"),
+    ("-3", "-3.00"),
+    ("-2.75", "-2.75"),
+    ("-2.5", "-2.50"),
+    ("-2.25", "-2.25"),
+    ("-2", "-2.00"),
+    ("-1.75", "-1.75"),
+    ("-1.5", "-1.50"),
+    ("-1.25", "-1.25"),
+    ("-1", "-1.00"),
+    ("-0.75", "-0.75"),
+    ("-0.5", "-0.50"),
+    ("-0.25", "-0.25"),
+    ("0", "0.00"),
+    ("0.25", "+0.25"),
+    ("0.5", "+0.50"),
+    ("0.75", "+0.75"),
+    ("1", "+1.00"),
+];
+
+/// Darner's SCREEN EFFECTS rows: the effect shown (`1`) or left out (`0`,
+/// as Darner's play defaults have each); `darner run` sets the effect's
+/// `DARNER_NO_...` switch from it.
+const EFFECT: &[(&str, &str)] = &[("0", "menu.choice.off"), ("1", "menu.choice.on")];
+
 /// Every start option, by its key in `LAYOUT` (`+key`).
 pub(super) const STARTS: &[Start] = &[
     Start {
@@ -230,6 +273,69 @@ pub(super) const STARTS: &[Start] = &[
     // Darner's PRECOMPILE WORKERS (Tools): the workers of the next shader preload
     // (`darner preload`, `DARNER_PRELOAD_JOBS`); auto is each step's own default.
     Start { key: "preload_workers", store: Store::Menu, values: PRELOAD_WORKERS, first: Some("DARNER_PRELOAD_JOBS") },
+    // Darner's Picture rows (`super::picture`).
+    Start { key: "picture_preset", store: Store::Menu, values: PICTURE_PRESETS, first: None },
+    Start {
+        key: "aspect_ratio",
+        store: Store::Menu,
+        values: &[
+            ("16:9", "16:9"),
+            ("16:10", "16:10 (2304 × 1440)"),
+            ("21:9", "21:9 (3440 × 1440)"),
+            ("32:9", "32:9 (5120 × 1440)"),
+            ("4:3", "4:3 (1920 × 1440)"),
+        ],
+        first: Some("DARNER_ASPECT"),
+    },
+    Start {
+        key: "adapter",
+        store: Store::Menu,
+        values: &[
+            ("", "menu.choice.auto"),
+            ("#1", "look.start.adapter.card1"),
+            ("#2", "look.start.adapter.card2"),
+            ("#3", "look.start.adapter.card3"),
+            ("#4", "look.start.adapter.card4"),
+        ],
+        first: Some("DARNER_ADAPTER"),
+    },
+    Start { key: "sharpener", store: Store::Menu, values: &[("nis", "NIS"), ("cas", "CAS")], first: Some("DARNER_SHARPENER") },
+    Start { key: "mip_bias", store: Store::Menu, values: MIP_BIASES, first: Some("DARNER_MIP_BIAS") },
+    // Darner's hardware ray tracing rows: not in this build (`super::picture::not_here`).
+    Start {
+        key: "hw_rt_host",
+        store: Store::Menu,
+        values: &[("", "look.start.hw_rt_host.inplace"), ("legacy", "look.start.hw_rt_host.legacy")],
+        first: Some("DARNER_HW_RT_HOST"),
+    },
+    Start {
+        key: "hw_rt_positions",
+        store: Store::Menu,
+        values: &[("", "menu.choice.auto"), ("1", "menu.choice.on"), ("0", "menu.choice.off")],
+        first: Some("DARNER_HW_RT_POSITIONS"),
+    },
+    Start { key: "hw_rt_compact", store: Store::Menu, values: OFF_ON, first: Some("DARNER_HW_RT_COMPACT") },
+    // Darner's Lighting row REPAINTED TEXTURES: not in this build.
+    Start {
+        key: "painted_every",
+        store: Store::Menu,
+        values: &[("", "menu.choice.off"), ("1", "look.start.painted_every.1"), ("4", "look.start.painted_every.4")],
+        first: Some("DARNER_PAINTED_EVERY"),
+    },
+    // Darner's Screen effects rows (`darner_loader::title_patch`, `darner_loader::weather`,
+    // `darner_shader::emit` postfx).
+    Start { key: "vignette", store: Store::Menu, values: EFFECT, first: Some("DARNER_NO_VIGNETTE") },
+    Start { key: "aim_vignette", store: Store::Menu, values: EFFECT, first: Some("DARNER_NO_AIM_VIGNETTE") },
+    Start { key: "screen_gradient", store: Store::Menu, values: EFFECT, first: Some("DARNER_NO_SCREEN_GRADIENT") },
+    Start { key: "screen_overlay", store: Store::Menu, values: EFFECT, first: Some("DARNER_NO_SCREEN_OVERLAY") },
+    Start { key: "lens_flare", store: Store::Menu, values: EFFECT, first: Some("DARNER_NO_LENS_FLARE") },
+    Start { key: "depth_of_field", store: Store::Menu, values: EFFECT, first: Some("DARNER_NO_DOF") },
+    Start {
+        key: "weather",
+        store: Store::Menu,
+        values: &[("game", "look.start.weather.game"), ("classic", "look.start.weather.varied")],
+        first: Some("DARNER_WEATHER"),
+    },
     Start {
         key: "graphics_preset",
         store: Store::Menu,

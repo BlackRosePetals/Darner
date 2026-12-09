@@ -193,7 +193,9 @@ pub fn run(
     darner_hle::settings::load(darner_hle::runtime::title().settings_file());
     if let Some(res) = darner_hle::settings::requested_resolution() {
         let series_s = matches!(console, Console::SeriesS);
-        if matches!(res, (3440, 1440) | (5120, 1440)) {
+        // F1 > Picture > Aspect ratio on the Series X 2560x1440 picture (`crate::picture`).
+        let res = crate::picture::with_aspect(res, series_s);
+        if crate::picture::native_profile(res) {
             let legacy = if darner_hle::modules::d3d12x::virtual_hud() {
                 anyhow::ensure!(!series_s, "experimental virtual HUD requires Series X");
                 let size = darner_hle::modules::d3d12x::selected_virtual_size(res)
@@ -255,6 +257,12 @@ pub fn run(
     crate::hooks::lod_scale(&hash, image.base());
     crate::hooks::first_person(&hash, image.base());
     crate::hooks::rain_height_range(&hash, image.base());
+    // F1 > Screen effects: aim and speed vignette, lens flare, weather (`crate::picture`).
+    // SAFETY: the mapped title image; no title thread runs yet.
+    #[cfg(windows)]
+    unsafe {
+        crate::picture::title_patches(image.base(), image.info().size_of_image as usize)
+    };
     // The mouse on the world map (build 1.0.2.1 only), before the title runs.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { darner_hle::mapmouse::install(image.base()) };
@@ -1056,6 +1064,8 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
         darner_hle::settings::set_by_menu("DARNER_GPU_UPLOAD");
         println!("settings       menu: DARNER_GPU_UPLOAD=0 (ReBAR off; on in F1 > Memory)");
     }
+    // F1 > Picture and Screen effects: Darner's rows (`crate::picture`).
+    crate::picture::menu_choices(&value);
     let budget = |key: &str| value(key).and_then(|v| crate::parse_budget_mb(&v).ok());
     (stream.or_else(|| budget("stream_budget")), card.or_else(|| budget("card_budget")))
 }

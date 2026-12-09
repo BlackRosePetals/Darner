@@ -40,13 +40,21 @@ Rows added from Darner because their code is in the base:
 - PlayStation pads
 - ReBAR (Memory; off by default, as Darner ships it)
 
+Picture and Screen effects (F1 > Picture, F1 > Screen effects; `settings/picture.rs`, `apps/darner/src/picture.rs`), in Darner's order and with Darner's names:
+- PRESETS: Darner's six presets on the base's rows (console, resolution, upscaler mode, texture detail) and on the Lighting rows where those are in (`DARNER_MENU_RT`, `DARNER_AMBIENT`, `DARNER_AMBIENT_SPECULAR`, `DARNER_AMBIENT_AIR`). Left and right show one, Enter applies it. The base's Performance preset stays beside it (another feature: reversible, upscaler and textures only).
+- Resolution (the base's resolution row covers Darner's Series X, Series S and picture size rows), console, aspect ratio (`DARNER_ASPECT`, through the base's native output profile), DLSS/FSR4 mode (the base's upscaler and upscaler mode), frame rate cap (the base's: 30/40/60, the title's own cap), NVIDIA Reflex (the base's, default on), GPU (`DARNER_ADAPTER`), DLSS model, sharpen amount (the base's upscaler sharpening, 0 to 1), sharpener NIS/CAS (`DARNER_SHARPENER`), texture LOD bias (`DARNER_MIP_BIAS`).
+- Screen effects: vignette, dark screen edges, screen overlay and depth of field (shader patterns at translation), aim and speed vignette and lens flare (title patches), weather (`DARNER_WEATHER=classic`). All effects off by default, as Darner ships them.
+
+Shown dimmed, with a note, because their feature is not in this build:
+- RT build (hardware), RT hit triangles (HW), RT compaction (HW): the base always builds the title's ray-tracing structures its own way (positions kept and compaction when the title asks), so Darner's three choices have nothing to choose between.
+- Repainted textures (Lighting): Darner's look-again schedule for textures the title repaints is not in the base.
+
 The rows below drive code the base does not have yet. Each one comes with its feature's port (see CARRY.md) and is not shown until then, so the menu has no rows that do nothing.
 
 | Darner tab | Rows waiting for their feature |
 |---|---|
-| Picture | Resolution per console and picture size, aspect ratio, GPU choice, sharpener (NIS/CAS), texture LOD bias, ray tracing mode, RT build / hit triangles / compaction |
-| Screen effects | Vignette, aim and speed vignette, dark screen edges, screen overlay, lens flare, depth of field, weather |
-| Lighting | Light estimate, gray shadow lift, neutral probe light, reflection estimate, fog cap, water light, heap defrag and heat haze, distant RT shadows, repainted textures, foliage speck fix, mirror light |
+| Picture | Ray tracing mode (with the Lighting port) |
+| Lighting | Light estimate, gray shadow lift, neutral probe light, reflection estimate, fog cap, water light, heap defrag and heat haze, distant RT shadows, foliage speck fix, mirror light |
 | Memory | Card reads game memory, soft views, texture no wait, skip big copy-backs, ReBAR's test switches beyond the row (see CARRY.md; the ReBAR row itself is in, under Memory), RAM trim, free idle pipelines, texture pass budget, keep audio in RAM |
 | Frame generation | FSR 4 INT8 model, frame gen paused in movies, force 3x on RTX 40 |
 | Display and info | What limits FPS (F2 advisor), FPS at the top, FPS and stats position, tearing, frame pacing, keep screen on, idle power saver, skip start screen, world speaker volume |
@@ -54,4 +62,3 @@ The rows below drive code the base does not have yet. Each one comes with its fe
 | Controls | Mouse capture, MNK switch, map key speed, English keyboard, direct mouse aim, other controllers (SDL), Stadia controller |
 | Tools | Darner and shader cache folders, reset, export and import game saves, auto-detect again, zip logs (preload shaders, preload workers and clear shader cache are in, under Tools > Shaders) |
 | Advanced (for tests) | Early depth test, relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, card compares from, constants heap in place, thin lists, join parts, async submit, recording threads, narrow bake waits, rain fog fix, record set guard, step over game checks |
-| Presets | Darner's PRESETS row (sets the preset rows at once) |

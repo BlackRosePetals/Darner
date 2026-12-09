@@ -17,6 +17,7 @@ mod mips;
 mod mods;
 #[cfg(windows)]
 mod nvprofile;
+mod picture;
 mod pieces;
 mod preload;
 mod preload_gate;

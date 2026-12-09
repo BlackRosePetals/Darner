@@ -96,6 +96,17 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `DARNER_*`
 | `DARNER_FIRST_PERSON` | `0`, `1` | `0` | The title's own first-person view (also the `F10` `first_person` row and `F7` in game). Game build 1.0.2.1 only. |
 | `DARNER_PERF_OVERLAY` | `mini` or `small` (small panel); `1`, `medium` or any other value (medium panel); `0`, `off` or blank (no panel) | off | Shows the performance panel (frame rate/time and the layer's counters) from the start; `F9` toggles it in game. Case and surrounding spaces are ignored. Set, it fixes the `F10` menu's start panel row. |
 | `DARNER_STRETCH` | `0`, `1` | `0` (off) | `1` stretches the picture to the window instead of keeping its aspect with black letter/pillar-box bars on non-16:9 windows. |
+| `DARNER_ASPECT` | `16:10`, `21:9`, `32:9`, `4:3` | unset (16:9) | F1 > Picture > Aspect ratio: the Series X 2560x1440 picture at another shape, 1440 lines high (2304, 3440, 5120 or 1920 wide), through the native output profile. Not with Series S or other resolutions. Read at the start. |
+| `DARNER_ADAPTER` | part of a card's name (any case) | unset (auto) | F1 > Picture > GPU: the first card whose name holds it is tried first for the host device, before the usual order (high performance first). The F1 row lists cards with 2 GB of memory of their own or more and writes the card's name here. |
+| `DARNER_SHARPENER` | `cas`, else NIS | unset (NIS) | F1 > Picture > Sharpener: AMD CAS in place of NIS in the sharpen pass after DLSS, at `DARNER_SHARPENING`'s strength (CAS's weight up to 1/5). On the linear HDR picture through a reversible tone map. The menu changes it at once. |
+| `DARNER_MIP_BIAS` | unset/`off`, `auto`, `auto-soft`, or a number (-3 to +1) | unset (off) | F1 > Picture > Texture LOD bias: added to the LOD bias of the samplers the title makes. `auto` is NVIDIA's advice for the upscaler's render scale, `auto-soft` half of it. The menu changes it at once (new samplers). |
+| `DARNER_NO_VIGNETTE` | `1` | `1` by the F1 menu (off) | F1 > Screen effects > Vignette: `1` leaves the picture's vignette out (a shader pattern at translation; those programs are translated again once). The menu sets `1` unless the row is ON. |
+| `DARNER_NO_AIM_VIGNETTE` | `1` | `1` by the F1 menu | F1 > Screen effects > Aim and speed vignette: `1` patches the title (its 1.0.2.1 executable; another is left alone) so no vignette shows when aiming or moving fast. |
+| `DARNER_NO_SCREEN_GRADIENT` | `1` | `1` by the F1 menu | F1 > Screen effects > Dark screen edges: `1` leaves out the darkening of the top, bottom and sides (shader pattern). |
+| `DARNER_NO_SCREEN_OVERLAY` | `1` | `1` by the F1 menu | F1 > Screen effects > Screen overlay: `1` leaves out the full-screen texture over the picture (shader pattern). |
+| `DARNER_NO_LENS_FLARE` | `1` | `1` by the F1 menu | F1 > Screen effects > Lens flare: `1` patches the title so no lens flare is drawn (1.0.2.1 executable). |
+| `DARNER_NO_DOF` | `1` | `1` by the F1 menu | F1 > Screen effects > Depth of field: `1` leaves out depth-of-field blur (shader pattern). |
+| `DARNER_WEATHER` | `classic` | unset (the title's) | F1 > Screen effects > Weather, VARIED: the weather walks every weather type when it is stuck; seasons and story chapters are not followed (title patch, 1.0.2.1 executable). |
 
 ### Audio
 | Variable | Values | Default | Description |

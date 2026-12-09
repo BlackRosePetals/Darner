@@ -22,6 +22,7 @@ mod extra;
 mod file;
 mod look;
 mod menu;
+mod picture;
 mod share;
 
 use std::path::{Path, PathBuf};
