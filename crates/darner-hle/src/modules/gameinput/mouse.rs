@@ -5,8 +5,9 @@
 //!   MMB = Right Stick Click, XButton1 = LB, XButton2 = RB
 //! - Scroll wheel (`WM_MOUSEWHEEL`) for weapon/radio cycling (`DARNER_WHEEL_SENS`, `DARNER_WHEEL_SCROLL_INVERT`)
 //! - Natural PC action-game keybinds + customizable `controls.ini` beside `darner`
-//! - Auto cursor capture on window click (when in `mnk` mode or no controller used),
-//!   auto release on focus loss, `F10` menu open, or `Alt+Tab`
+//! - Mouse & keyboard is off unless asked for (F10 -> Controls -> Mouse & keyboard,
+//!   `enabled = 1` in `controls.ini`, or `DARNER_CONTROLS=mnk`); only then does a click in
+//!   the window capture the cursor, with release on focus loss, `F10` menu open, or `Alt+Tab`
 //! - In gamepad-only mode, hide the OS cursor only over the client area while
 //!   the game window is foreground; keep title-bar and resize cursors visible
 //! - While captured, the OS cursor is centre-locked (`ClipCursor` 1×1) so relative
@@ -1067,7 +1068,8 @@ fn store() -> &'static Mutex<LiveStore> {
             .ok()
             .and_then(|v| AutoCenterMode::parse(&v))
             .unwrap_or(AutoCenterMode::On);
-        let mut enabled = controls_mode() != ControlsMode::Pad;
+        // Off unless asked for: with it off the cursor is never captured.
+        let mut enabled = controls_mode() == ControlsMode::Mnk;
 
         let mut custom: HashMap<String, String> = HashMap::new();
         let mut raw_text = String::new();
@@ -1883,7 +1885,7 @@ pub(crate) fn set_profile(p: Profile) -> Result<PathBuf, String> {
 fn default_controls_ini_text(keyboard_driving: bool) -> String {
     let mut lines = vec![
         "# Mouse & Keyboard controls for darner (editable live via F10 -> Controls)".to_owned(),
-        "enabled = 1".to_owned(),
+        format!("enabled = {}", u8::from(controls_mode() == ControlsMode::Mnk)),
         "sensitivity = 1.00".to_owned(),
         "invert_y = 0".to_owned(),
         "wheel_invert = 0".to_owned(),
@@ -1909,7 +1911,7 @@ pub(crate) fn reset_defaults() -> Result<PathBuf, String> {
         s.invert_y = false;
         s.wheel_invert = false;
         s.vehicle_auto_center = AutoCenterMode::On;
-        s.enabled = controls_mode() != ControlsMode::Pad;
+        s.enabled = controls_mode() == ControlsMode::Mnk;
         apply_profile_to(&mut s.raw_text, &mut s.entries, Profile::Classic);
         s.profile = Profile::Classic;
     })

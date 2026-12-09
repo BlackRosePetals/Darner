@@ -9,7 +9,7 @@ Stock `darner` only supported keyboard-as-gamepad buttons with no mouse input. O
 ### Capturing & Releasing the Mouse
 - In `auto`, an active physical controller takes priority. Keyboard/mouse mapping returns after the last active pad has been idle for 300 ms, or immediately when it disconnects. `mnk` keeps the configured bindings available regardless of past controller input.
 - While captured, a sampled short button/trigger press remains available to the next current pad reading for up to 100 ms. This does not change key bindings, extend mouse movement or generate repeated presses.
-- **Capture mouse:** Wait for startup shader compilation to finish, then **left-click inside the game window** (when no controller is active, or anytime when `DARNER_CONTROLS=mnk`).
+- **Capture mouse:** Mouse & keyboard is off by default, and the mouse is never captured while it is. Turn it on under **`F10` → Controls → Mouse & keyboard** (or use a KBM launcher, which sets `DARNER_CONTROLS=mnk`); then wait for startup shader compilation to finish and **left-click inside the game window**.
 - **Release mouse:** Press **`F10`** (opens the settings overlay) or **`Alt+Tab`** out of the window.
 
 ### Default PC Keyboard & Mouse Bindings

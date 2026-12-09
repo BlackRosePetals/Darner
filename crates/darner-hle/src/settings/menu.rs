@@ -1042,7 +1042,7 @@ fn control_row_info(item: ControlRow) -> (&'static str, String, &'static str, &'
             } else {
                 "now"
             },
-            "Enable PC mouse & keyboard input (controllers still work; DARNER_CONTROLS=pad locks off).",
+            "Enable PC mouse & keyboard input and the mouse capture on a click; off by default (controllers still work; DARNER_CONTROLS=pad locks off).",
         ),
         ControlRow::Sensitivity => (
             "Mouse sensitivity",

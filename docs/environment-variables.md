@@ -26,7 +26,7 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `DARNER_*`
 ### Input, Mouse & DualSense
 | Variable | Values | Default | Description |
 |---|---|---|---|
-| `DARNER_CONTROLS` | `auto`, `mnk`, `pad` | `auto` | `mnk` forces PC Mouse & Keyboard mode; `pad` disables Raw Input mouse capture; `auto` uses KB+M until a gamepad is used. |
+| `DARNER_CONTROLS` | `auto`, `mnk`, `pad` | `auto` | `mnk` forces PC Mouse & Keyboard mode (and the mouse capture on a click); `pad` locks it off; `auto` leaves it to the Mouse & keyboard setting (F10 Controls, `enabled` in `controls.ini`), off by default, so the mouse is not captured unless it is turned on. |
 | `DARNER_SDL_PATH` | Folder containing `SDL3.dll` | Folder containing `darner.exe` | Sets where the optional SDL controller backend looks for its DLL. See the [controller guide](controls-and-input.md) for SDL and native DualSense support. |
 | `DARNER_CONTROLS_INI` | `<path>` | unset (searched) | Explicit `controls.ini` to load. Unset, it is searched at the Darner root and in `data\7952987A\`, beside `darner.exe`, then in the working directory. |
 | `DARNER_MOUSE_SENS` | float (e.g. `1.0`, `1.5`) | `1.0` | Mouse look sensitivity multiplier (can also be set in `controls.ini`). |
