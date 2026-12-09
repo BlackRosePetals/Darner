@@ -533,6 +533,10 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
             show(s);
         }
     }
+    // The mouse on Darner's menu (the new look): clicks and the wheel.
+    if s.menu.open && !classic(s) && super::look::mouse(s) && s.menu.open {
+        show(s);
+    }
     true
 }
 
@@ -547,6 +551,7 @@ pub(super) fn close(s: &mut State) {
     mouse::set_capturing_rebind(false);
     s.menu.repeat = None;
     s.menu.note = None;
+    darner_gpu::overlay::dmenu::forget();
     s.menu.swallow = Some(Swallow::start(
         s.menu.held,
         s.menu.last_pad_buttons,

@@ -18,7 +18,7 @@ Each check is ticked only with a run that shows it: the build, the save, the car
 
 ## F1 menu: Darner rows not in `base-next` yet
 
-The F1 menu now opens with F1 (F10 still works) and is drawn as Darner draws it (`overlay/dmenu.rs`, from Darner's `host/menu.rs`): its box, tabs with Q and E, rows with switches and `< value >` with their place, the description with the values, the note and the build at the foot. The keys stay the base's (Space resets the row, F resets all). Left out: the mouse on the menu and the action buttons. Its tabs are in Darner's order:
+The F1 menu now opens with F1 (F10 still works) and is drawn as Darner draws it (`overlay/dmenu.rs`, from Darner's `host/menu.rs`): its box, tabs with Q and E, rows with switches and `< value >` with their place, the description with the values, the note and the build at the foot. The keys stay the base's (Space resets the row, F resets all). The actions (restart, preload, clear shaders, export, import) are buttons under the list on every tab, as Darner shows its actions; the mouse works as in Darner: a click on a tab, Q or E turns the page, on a row picks it and steps its value (back on its `<`), on a button does it (twice for a restart), on the reset question answers it; the wheel moves the cursor. Its tabs are in Darner's order:
 - Picture
 - Screen effects
 - Lighting

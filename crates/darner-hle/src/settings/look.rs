@@ -31,6 +31,8 @@ pub(super) struct Place {
     pub(super) choosing: Option<usize>,
     /// The last input came from a pad: its buttons are shown at the foot.
     pub(super) pad: bool,
+    /// The left mouse button was down at the last poll (a click is its press).
+    mouse_down: bool,
 }
 
 /// A row of a tab: an option (an index into the state's) or the menu's style.
@@ -225,11 +227,31 @@ fn tabs(s: &State) -> Vec<Tab> {
     for (name, items) in UNTESTED_TABS.iter().zip(untested) {
         tabs.push(Tab { name, sections: vec![Section { title: "look.section.untested", items }] });
     }
+    // What the menu does (restart, preload, export...): buttons under the list on every tab,
+    // as Darner shows its actions, and in no section of their own.
+    let mut actions = Vec::new();
     for t in &mut tabs {
+        for section in &mut t.sections {
+            actions.extend(section.items.iter().copied().filter(is_action));
+            section.items.retain(|i| !is_action(i));
+        }
         t.sections.retain(|s| !s.items.is_empty());
     }
     tabs.retain(|t| !t.sections.is_empty());
+    if !actions.is_empty() {
+        for t in &mut tabs {
+            t.sections.push(Section { title: ACTIONS, items: actions.clone() });
+        }
+    }
     tabs
+}
+
+/// The section of the actions (drawn as buttons, with no heading).
+const ACTIONS: &str = "look.section.actions";
+
+/// Whether a row is something the menu does rather than a setting: shown as a button.
+fn is_action(item: &Item) -> bool {
+    matches!(item, Item::Restart(_) | Item::Export | Item::Import)
 }
 
 fn rows(tab: &Tab) -> Vec<Item> {
@@ -240,7 +262,6 @@ fn t(key: &str) -> &str {
     darner_core::i18n::text(key)
 }
 
-/// The new look's share of a press: `act`, the actions pressed or repeating.
 /// How many values a row has and the index of the one it has, in the order
 /// the help lists them; none for a row whose value is not chosen here.
 fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
@@ -295,6 +316,107 @@ fn set_to(s: &mut State, item: Item, to: usize) {
         Item::KeyboardDriving => menu::set_keyboard_driving(s, to != 0),
         Item::Restart(_) | Item::Export | Item::Import => {}
     }
+}
+
+/// The mouse on the menu, as Darner's menu takes it: a click on a tab turns to it, on Q or E
+/// turns back or on, on a row picks it and steps its value (back on its `<`), on a button
+/// does what it does (twice for a restart), on an answer answers; the wheel moves the cursor.
+/// True if anything changed.
+pub(super) fn mouse(s: &mut State) -> bool {
+    let down = left_button_down();
+    let clicked = down && !s.menu.look.mouse_down;
+    s.menu.look.mouse_down = down;
+    let notches = mouse::take_menu_wheel();
+    let mut changed = false;
+    if notches != 0 {
+        let act = if notches > 0 { UP } else { DOWN };
+        for _ in 0..notches.unsigned_abs().min(8) {
+            act_on(s, act);
+        }
+        changed = true;
+    }
+    if clicked && let Some(hit) = cursor_on_output().and_then(dmenu::hit_at) {
+        click(s, hit);
+        changed = true;
+    }
+    changed
+}
+
+/// What a click on `hit` does.
+fn click(s: &mut State, hit: dmenu::Hit) {
+    match hit {
+        dmenu::Hit::Answer(yes) => act_on(s, if yes { CONFIRM } else { BACK }),
+        dmenu::Hit::Tab(tab) => {
+            s.menu.look.tab = tab;
+            s.menu.look.choosing = None;
+            s.menu.note = None;
+        }
+        dmenu::Hit::Row { row, back } => {
+            let v = view(s);
+            // The row's place among the tab's rows: the lines before it that are rows.
+            let item = v.lines[..row.min(v.lines.len())].iter().filter(|l| !matches!(l, Line::Heading(_))).count();
+            let tab = s.menu.look.tab;
+            let action = tabs(s).get(tab).map(rows).and_then(|r| r.get(item).copied()).is_some_and(|i| is_action(&i));
+            if s.menu.look.row.len() <= tab {
+                s.menu.look.row.resize(tab + 1, 0);
+            }
+            // A restart's "press again" stands only on the row that said it.
+            if s.menu.look.row[tab] != item {
+                s.menu.note = None;
+            }
+            s.menu.look.row[tab] = item;
+            s.menu.look.choosing = None;
+            act_on(s, if action { CONFIRM } else if back { LEFT } else { RIGHT });
+        }
+    }
+}
+
+/// Whether the left mouse button is down with one of our windows in front.
+fn left_button_down() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    // SAFETY: a plain key-state query.
+    our_window().is_some() && unsafe { GetAsyncKeyState(0x01) } < 0
+}
+
+/// One of our windows in front, if one is.
+fn our_window() -> Option<windows_sys::Win32::Foundation::HWND> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    // SAFETY: plain window queries.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return None;
+        }
+        let mut process = 0;
+        GetWindowThreadProcessId(hwnd, &mut process);
+        (process == std::process::id()).then_some(hwnd)
+    }
+}
+
+/// The mouse's place in pixels of the output the menu was painted for, scaled from the
+/// window's client area (as Darner's `client_to_backbuffer`); none outside it.
+fn cursor_on_output() -> Option<(u32, u32)> {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetCursorPos};
+    let hwnd = our_window()?;
+    let output = dmenu::painted_output()?;
+    let mut pt = POINT { x: 0, y: 0 };
+    let mut rect = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+    // SAFETY: plain cursor and window queries into locals.
+    let ok = unsafe { GetCursorPos(&mut pt) != 0 && ScreenToClient(hwnd, &mut pt) != 0 && GetClientRect(hwnd, &mut rect) != 0 };
+    ok.then_some(())?;
+    client_to_output((pt.x, pt.y), (rect.right - rect.left, rect.bottom - rect.top), output)
+}
+
+/// `(cx, cy)` in a client area of `client` scaled to an output of `(width, height)`.
+fn client_to_output((cx, cy): (i32, i32), (cw, ch): (i32, i32), (width, height): (u32, u32)) -> Option<(u32, u32)> {
+    if cw <= 0 || ch <= 0 || width == 0 || height == 0 || cx < 0 || cy < 0 || cx >= cw || cy >= ch {
+        return None;
+    }
+    let x = (cx as u64 * u64::from(width) / cw as u64) as u32;
+    let y = (cy as u64 * u64::from(height) / ch as u64) as u32;
+    Some((x.min(width - 1), y.min(height - 1)))
 }
 
 /// The new look's share of a press: `act`, the actions pressed or repeating.
@@ -488,6 +610,8 @@ enum Control {
 #[derive(Clone)]
 enum Line {
     Heading(String),
+    /// An action, as a button under the list: its name.
+    Action(String),
     Row { label: String, value: String, values: Vec<String>, control: Control, dim: bool, pending: bool },
 }
 
@@ -573,13 +697,16 @@ fn view(s: &State) -> View {
     let mut n = 0;
     let mut pending_any = false;
     for section in &tabs[tab].sections {
-        lines.push(Line::Heading(upper(t(section.title), chinese)));
+        let buttons = section.title == ACTIONS;
+        if !buttons {
+            lines.push(Line::Heading(upper(t(section.title), chinese)));
+        }
         for item in &section.items {
             if n == at {
                 picked = lines.len();
             }
             n += 1;
-            lines.push(match *item {
+            let line = match *item {
                 Item::Style => Line::Row {
                     label: t("look.menu_style.label").to_owned(),
                     value: style_words[usize::from(menu::classic(s))].clone(),
@@ -713,6 +840,10 @@ fn view(s: &State) -> View {
                         }
                     }
                 }
+            };
+            lines.push(match line {
+                Line::Row { label, .. } if buttons => Line::Action(if chinese { label } else { label.to_uppercase() }),
+                line => line,
             });
         }
     }
@@ -1007,6 +1138,7 @@ fn darner_view(v: &View) -> dmenu::MenuView {
         .iter()
         .map(|line| match line {
             Line::Heading(name) => dmenu::MenuRow::Heading(name.clone()),
+            Line::Action(name) => dmenu::MenuRow::Action(name.clone()),
             Line::Row { label, value, values, control, dim, pending } => {
                 let toggle = match control {
                     Control::Switch(on) => Some(*on),
@@ -1064,6 +1196,24 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mouse_is_scaled_from_the_window_to_the_output() {
+        assert_eq!(client_to_output((0, 0), (1280, 720), (2560, 1440)), Some((0, 0)));
+        assert_eq!(client_to_output((640, 360), (1280, 720), (2560, 1440)), Some((1280, 720)));
+        assert_eq!(client_to_output((1279, 719), (1280, 720), (2560, 1440)), Some((2558, 1438)));
+        assert_eq!(client_to_output((1280, 10), (1280, 720), (2560, 1440)), None);
+        assert_eq!(client_to_output((-1, 10), (1280, 720), (2560, 1440)), None);
+        assert_eq!(client_to_output((1, 1), (0, 720), (2560, 1440)), None);
+    }
+
+    #[test]
+    fn actions_are_buttons_and_nothing_else_is() {
+        assert!(is_action(&Item::Restart("look.preload")));
+        assert!(is_action(&Item::Export));
+        assert!(!is_action(&Item::Style));
+        assert!(!is_action(&Item::Start(0)));
+    }
 
     #[test]
     fn untested_tabs() {

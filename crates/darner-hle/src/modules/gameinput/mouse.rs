@@ -66,6 +66,20 @@ pub fn mnk_enabled() -> bool {
 static RAW_DX: AtomicI32 = AtomicI32::new(0);
 static RAW_DY: AtomicI32 = AtomicI32::new(0);
 static WHEEL_ACCUM: AtomicI32 = AtomicI32::new(0);
+/// The wheel turned while the settings menu is open (`WHEEL_DELTA` = 120 a notch), for the
+/// menu to take ([`take_menu_wheel`]).
+static MENU_WHEEL: AtomicI32 = AtomicI32::new(0);
+
+/// Whole notches the wheel turned over the open settings menu since the last call, away from
+/// the player positive; the part of a notch left stays for the next.
+pub(crate) fn take_menu_wheel() -> i32 {
+    let mut notches = 0;
+    let _ = MENU_WHEEL.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |d| {
+        notches = d / 120;
+        Some(d - notches * 120)
+    });
+    notches
+}
 static MOUSE_BUTTONS: AtomicU32 = AtomicU32::new(0);
 static CAPTURED: AtomicBool = AtomicBool::new(false);
 static RAW_INPUT_HWND: Mutex<usize> = Mutex::new(0);
@@ -2803,6 +2817,11 @@ pub fn handle_window_message(
             false
         }
         wm::WM_MOUSEWHEEL => {
+            if menu_open && owns_window_focus(capture_hwnd(), raw_input_hwnd(), target) {
+                // The settings menu (Darner's look) scrolls with the wheel.
+                MENU_WHEEL.fetch_add(i32::from(((wparam >> 16) as u16) as i16), Ordering::Relaxed);
+                return false;
+            }
             if owns_capture(target) {
                 let delta = ((wparam >> 16) as u16) as i16;
                 let signed = if WHEEL_INVERT.load(Ordering::Relaxed) {
