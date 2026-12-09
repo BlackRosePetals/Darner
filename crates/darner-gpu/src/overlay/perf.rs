@@ -789,7 +789,7 @@ mod sampler {
                     _ => (t("perf.off"), false),
                 };
                 g.push(metric(t("perf.reflex"), reflex.to_uppercase(), if on { theme::MINT } else { theme::MUTED }));
-                let rays = crate::bvh::hooked();
+                let rays = crate::bvh::hooked() && !crate::rt_mode::off();
                 g.push(StatRow::Metric {
                     label: t("perf.ray_tracing").to_uppercase(),
                     value: if rays { t("perf.ray_tracing.hardware") } else { t("perf.off") }.to_uppercase(),
@@ -995,7 +995,7 @@ mod sampler {
                     _ => t("perf.off"),
                 };
                 rows.push(line(t("perf.reflex"), reflex, Tone::Value));
-                let rays = if crate::bvh::hooked() { t("perf.ray_tracing.hardware") } else { t("perf.off") };
+                let rays = if crate::bvh::hooked() && !crate::rt_mode::off() { t("perf.ray_tracing.hardware") } else { t("perf.off") };
                 rows.push(line(t("perf.ray_tracing"), rays, Tone::Value));
             }
             let pc = self.pc;
