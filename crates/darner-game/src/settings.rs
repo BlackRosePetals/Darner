@@ -311,7 +311,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler",
         page: Page::Picture,
         label: "Upscaler",
-        about: "What upscales the picture: NVIDIA DLSS, AMD FSR (FSR 4 on the AMD cards that have it, else FSR 3.1) or DittoSR (its folder dittosr beside darner.exe, or DARNER_DITTOSR_PATH), in place of the title's own, which renders at two thirds of the output size (off).",
+        about: "What upscales the picture: NVIDIA DLSS, AMD FSR (FSR 4 on the AMD cards that have it, else FSR 3.1) or DittoSR (its folder dittosr beside darner.exe, or DARNER_DITTOSR_PATH), in place of the title's own (off), which on Series X at an output of 1440 lines renders at the full output size (native 1440p; DARNER_NATIVE_1440P=0 keeps two thirds at 2560x1440, DARNER_RENDER_1080P=1 renders 1080 lines) and elsewhere at two thirds of it.",
         target: Target::Upscaler,
         choices: &[c("off", 0.0), c("dlss", 1.0), c("fsr", 2.0), c("dittosr", 3.0)],
         when: When::Reset,

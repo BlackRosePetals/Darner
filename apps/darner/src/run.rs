@@ -264,6 +264,8 @@ pub fn run(
     crate::hooks::descriptor_tables(&hash, image.base());
     crate::hooks::wcheap_final(&hash, image.base());
     dlss(&hash, &image)?;
+    // The scene at the 2560x1440 output's full size with the title's own upscaler (`native_1440p`).
+    crate::native_1440p::install(&hash, image.base(), matches!(console, Console::SeriesX));
     if darner_hle::modules::d3d12x::virtual_hud()
         && let Some(mode) = darner_game::hooks::hooks(&hash).and_then(|hooks| hooks.upscaler_mode)
         && let Some(&output) = darner_core::NATIVE_OUTPUT.get()

@@ -17,6 +17,7 @@ mod hud_virtual;
 mod inspect;
 mod mips;
 mod mods;
+mod native_1440p;
 #[cfg(windows)]
 mod nvprofile;
 mod picture;
