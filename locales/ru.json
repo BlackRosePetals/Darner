@@ -1042,6 +1042,20 @@
     "status.taken_next_start": "Применится при следующем запуске.",
     "status.texture_drop_inactive": "не действует: выбор уровня текстур игры не совпал в этом билде",
     "status.upscaler_missing": "{0} не найден: {1}.",
-    "status.waits_frame_reset": "Ожидает сброса кадра игрой."
+    "status.waits_frame_reset": "Ожидает сброса кадра игрой.",
+    "play.download_multiple": "Скачать их сейчас? [Y/n] ",
+    "play.dlss.offer": "Файлов NVIDIA для DLSS и генерации кадров на этом ПК ещё нет. Это файлы самой NVIDIA,",
+    "play.dlss.licence": "под лицензиями NVIDIA, они загружаются с github.com/NVIDIA-RTX/Streamline (около 70 МБ, один раз).",
+    "play.dlss.missing": "Файлы NVIDIA для DLSS и генерации кадров есть не все: DLSS может остаться выключенным, а генерация кадров может взять более старые файлы драйвера (`darner get-dlss` скачивает их).",
+    "play.dlss.skipped": "Не скачано. `darner get-dlss` сделает это позже.",
+    "play.dlss.ready": "Файлы NVIDIA лежат в {0}; darner использует их с этого момента.",
+    "play.fsr.offer": "Выбран AMD FSR, а нужных файлов AMD на этом ПК ещё нет.",
+    "play.fsr.instead_of_dlss": "У этой видеокарты ({0}) нет DLSS или генерации кадров DLSS: масштабирование или генерацию кадров на ней выполняет AMD FSR.",
+    "play.fsr.offer_supported": "Нужных файлов AMD на этом ПК ещё нет.",
+    "play.fsr.licence": "Это файлы самой AMD, под лицензией AMD, они загружаются с github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+    "play.fsr.download_size": "(около 85 МБ, один раз).",
+    "play.fsr.missing": "Файлов AMD FSR нет: масштабирование FSR и генерация кадров остаются выключенными (`darner get-fsr` скачивает их).",
+    "play.fsr.skipped": "Не скачано. `darner get-fsr` сделает это позже.",
+    "play.fsr.ready": "Файлы AMD лежат в {0}; darner использует их с этого момента."
   }
 }

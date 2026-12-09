@@ -595,7 +595,7 @@ fn dlss(hash: &str, image: &darner_loader::LoadedImage) -> Result<()> {
 /// has neither, and then no upscaler or frame generation of the layer's.
 fn runtimes_hint(exe_dir: &Path) -> Option<&'static str> {
     (!exe_dir.join("fsr").is_dir() && !exe_dir.join("dlss").is_dir()).then_some(
-        "neither an fsr nor a dlss folder is beside darner.exe: the FULL package carries both, the UPDATE package neither (it goes over a FULL install)",
+        "neither an fsr nor a dlss folder is beside darner.exe: the FULL package carries both, the UPDATE package neither (it goes over a FULL install); `darner get-dlss` and `darner get-fsr` fetch NVIDIA's and AMD's files from their own GitHub",
     )
 }
 
@@ -1013,13 +1013,19 @@ fn controls_menu_vars(value: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static s
     rows.iter().filter_map(|&(key, var, to)| Some((key, var, to(&value(key)?)?))).collect()
 }
 
-pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Option<u64>, Option<u64>) {
-    let Ok(cfg) = darner_core::Config::load() else { return (stream, card) };
+/// The title's settings file (`settings.ini` beside its storage folder in the data folder),
+/// whose options the menu writes; `None` without a data folder.
+pub(crate) fn settings_file(exe: &Path) -> Option<std::path::PathBuf> {
+    let cfg = darner_core::Config::load().ok()?;
     let title_dir = exe.parent().unwrap_or(Path::new("."));
     let manifest = std::fs::read_to_string(title_dir.join("MicrosoftGame.config")).unwrap_or_default();
     let title = darner_hle::runtime::Title::from_manifest(&manifest);
-    let Ok(storage) = cfg.data_subdir(&format!("{:08X}/storage", title.id)) else { return (stream, card) };
-    let settings = storage.with_file_name("settings.ini");
+    let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id)).ok()?;
+    Some(storage.with_file_name("settings.ini"))
+}
+
+pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Option<u64>, Option<u64>) {
+    let Some(settings) = settings_file(exe) else { return (stream, card) };
     let value = |key: &str| darner_hle::settings::menu_value(&settings, key);
     // F1 > Lighting and Picture > Ray tracing (Darner's rows).
     darner_hle::settings::lighting_choices(&settings);

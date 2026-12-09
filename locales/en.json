@@ -1045,6 +1045,20 @@
         "status.taken_next_start": "Taken at the next start.",
         "status.texture_drop_inactive": "not in effect: the title's band choice is not the layer's on this build",
         "status.upscaler_missing": "{0} not there: {1}.",
-        "status.waits_frame_reset": "Waits for the title's frame reset."
+        "status.waits_frame_reset": "Waits for the title's frame reset.",
+        "play.download_multiple": "Download them now? [Y/n] ",
+        "play.dlss.offer": "NVIDIA's DLSS and frame generation files are not on this PC yet. They are NVIDIA's own,",
+        "play.dlss.licence": "under NVIDIA's licences, and come from github.com/NVIDIA-RTX/Streamline (about 70 MB, once).",
+        "play.dlss.missing": "NVIDIA's DLSS and frame generation files are not all here: DLSS may stay off, and frame generation may use the driver's older files (`darner get-dlss` fetches them).",
+        "play.dlss.skipped": "Not downloaded. `darner get-dlss` does it later.",
+        "play.dlss.ready": "NVIDIA's files are in {0}; darner uses them from now on.",
+        "play.fsr.offer": "AMD FSR is chosen, and AMD's files for it are not on this PC yet.",
+        "play.fsr.instead_of_dlss": "This card ({0}) has no DLSS, or no DLSS frame generation: AMD FSR upscales or generates frames on it.",
+        "play.fsr.offer_supported": "AMD's files for it are not on this PC yet.",
+        "play.fsr.licence": "They are AMD's own, under AMD's licence, and come from github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "(about 85 MB, once).",
+        "play.fsr.missing": "AMD's FSR files are not here: FSR upscaling and frame generation stay off (`darner get-fsr` fetches them).",
+        "play.fsr.skipped": "Not downloaded. `darner get-fsr` does it later.",
+        "play.fsr.ready": "AMD's files are in {0}; darner uses them from now on."
     }
 }

@@ -1048,6 +1048,20 @@
         "status.taken_next_start": "将在下次启动时生效。",
         "status.texture_drop_inactive": "未生效：当前版本未接管游戏的纹理分级选择",
         "status.upscaler_missing": "{0} 不可用：{1}。",
-        "status.waits_frame_reset": "等待游戏帧重置。"
+        "status.waits_frame_reset": "等待游戏帧重置。",
+        "play.download_multiple": "现在下载吗？[Y/n]",
+        "play.dlss.offer": "此电脑还没有 NVIDIA 的 DLSS 和帧生成文件。",
+        "play.dlss.licence": "文件由 NVIDIA 提供并授权，来自 github.com/NVIDIA-RTX/Streamline（约 70 MB，只需下载一次）。",
+        "play.dlss.missing": "NVIDIA 的 DLSS 和帧生成文件不全：DLSS 可能保持关闭，帧生成可能使用驱动自带的旧文件。可用 `darner get-dlss` 下载。",
+        "play.dlss.skipped": "已跳过下载。可稍后运行 `darner get-dlss`。",
+        "play.dlss.ready": "NVIDIA 文件位于 {0}，darner 从现在起使用它们。",
+        "play.fsr.offer": "已选择 AMD FSR，但此电脑还没有所需的 AMD 文件。",
+        "play.fsr.instead_of_dlss": "这张显卡（{0}）不支持 DLSS 或 DLSS 帧生成，由 AMD FSR 负责超分辨率或帧生成。",
+        "play.fsr.offer_supported": "此电脑还没有所需的 AMD 文件。",
+        "play.fsr.licence": "文件由 AMD 提供并授权，来自 github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "（约 85 MB，只需下载一次）。",
+        "play.fsr.missing": "未找到 AMD FSR 文件，FSR 超分辨率和帧生成保持关闭。可用 `darner get-fsr` 下载。",
+        "play.fsr.skipped": "已跳过下载。可稍后运行 `darner get-fsr`。",
+        "play.fsr.ready": "AMD 文件位于 {0}，darner 从现在起使用它们。"
     }
 }

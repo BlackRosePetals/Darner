@@ -73,7 +73,9 @@ pub fn apply(value: &dyn Fn(&str) -> Option<String>, settings: &Path) {
         force_mfg(darner_hle::settings::layer_value(settings, "frame_generation").as_deref());
     }
     if on("DARNER_FSR4_INT8") && std::env::var_os("DARNER_FSR_PATH").is_none_or(|v| v.is_empty()) {
-        let amd = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("fsr")));
+        // AMD's folder as the layer finds it: `darner get-fsr`'s download, else `fsr\` beside.
+        let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("fsr")));
+        let amd = darner_gpu::ffx::amd_folder().or(beside);
         if let (Some(home), Some(amd)) = (home(), amd) {
             let dir = fsr4_int8_dir(&home, &amd);
             if dir != amd {

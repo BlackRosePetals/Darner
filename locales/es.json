@@ -1046,6 +1046,20 @@
         "status.taken_next_start": "Se aplica en el próximo inicio.",
         "status.texture_drop_inactive": "sin efecto: la elección de banda del juego no es la de la capa en esta versión",
         "status.upscaler_missing": "{0} no está: {1}.",
-        "status.waits_frame_reset": "Espera al reinicio de fotograma del juego."
+        "status.waits_frame_reset": "Espera al reinicio de fotograma del juego.",
+        "play.download_multiple": "¿Descargarlos ahora? [Y/n] ",
+        "play.dlss.offer": "Los archivos de DLSS y generación de fotogramas de NVIDIA aún no están en este PC. Son de NVIDIA,",
+        "play.dlss.licence": "están bajo las licencias de NVIDIA y vienen de github.com/NVIDIA-RTX/Streamline (unos 70 MB, una sola vez).",
+        "play.dlss.missing": "Faltan archivos de DLSS y generación de fotogramas de NVIDIA: DLSS puede quedar desactivado y la generación de fotogramas puede usar los archivos más antiguos del controlador (`darner get-dlss` los descarga).",
+        "play.dlss.skipped": "No descargado. `darner get-dlss` lo hace más tarde.",
+        "play.dlss.ready": "Los archivos de NVIDIA están en {0}; darner los usa a partir de ahora.",
+        "play.fsr.offer": "AMD FSR está elegido y los archivos de AMD para ello aún no están en este PC.",
+        "play.fsr.instead_of_dlss": "Esta tarjeta ({0}) no tiene DLSS o no tiene generación de fotogramas DLSS: AMD FSR escala o genera fotogramas en ella.",
+        "play.fsr.offer_supported": "Los archivos de AMD para ello aún no están en este PC.",
+        "play.fsr.licence": "Son de AMD, están bajo la licencia de AMD y vienen de github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "(unos 85 MB, una sola vez).",
+        "play.fsr.missing": "No están los archivos FSR de AMD: el escalado FSR y la generación de fotogramas quedan desactivados (`darner get-fsr` los descarga).",
+        "play.fsr.skipped": "No descargado. `darner get-fsr` lo hace más tarde.",
+        "play.fsr.ready": "Los archivos de AMD están en {0}; darner los usa a partir de ahora."
     }
 }

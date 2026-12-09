@@ -1045,6 +1045,20 @@
         "status.taken_next_start": "Preso al prossimo avvio.",
         "status.texture_drop_inactive": "non attivo: la scelta della fascia del gioco non è quella del layer in questa versione",
         "status.upscaler_missing": "{0} non presente: {1}.",
-        "status.waits_frame_reset": "Attende il reset dei frame del gioco."
+        "status.waits_frame_reset": "Attende il reset dei frame del gioco.",
+        "play.download_multiple": "Scaricarli ora? [Y/n] ",
+        "play.dlss.offer": "I file DLSS e di generazione dei fotogrammi di NVIDIA non sono ancora su questo PC. Sono di NVIDIA,",
+        "play.dlss.licence": "sotto le licenze di NVIDIA, e provengono da github.com/NVIDIA-RTX/Streamline (circa 70 MB, una volta sola).",
+        "play.dlss.missing": "I file DLSS e di generazione dei fotogrammi di NVIDIA non ci sono tutti: DLSS può restare spento e la generazione dei fotogrammi può usare i file più vecchi del driver (`darner get-dlss` li scarica).",
+        "play.dlss.skipped": "Non scaricati. `darner get-dlss` lo fa più tardi.",
+        "play.dlss.ready": "I file di NVIDIA sono in {0}; darner li usa da ora in poi.",
+        "play.fsr.offer": "È scelto AMD FSR, e i file di AMD che servono non sono ancora su questo PC.",
+        "play.fsr.instead_of_dlss": "Questa scheda ({0}) non ha DLSS, o non ha la generazione dei fotogrammi DLSS: AMD FSR scala o genera i fotogrammi su di essa.",
+        "play.fsr.offer_supported": "I file di AMD che servono non sono ancora su questo PC.",
+        "play.fsr.licence": "Sono di AMD, sotto la licenza di AMD, e provengono da github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "(circa 85 MB, una volta sola).",
+        "play.fsr.missing": "I file FSR di AMD non ci sono: l'upscaling FSR e la generazione dei fotogrammi restano spenti (`darner get-fsr` li scarica).",
+        "play.fsr.skipped": "Non scaricati. `darner get-fsr` lo fa più tardi.",
+        "play.fsr.ready": "I file di AMD sono in {0}; darner li usa da ora in poi."
     }
 }

@@ -30,6 +30,7 @@ mod preload_resume;
 mod preload_scope;
 mod record_guard;
 mod run;
+mod sdk_offer;
 mod shader;
 mod subrender;
 mod translate;
@@ -210,6 +211,14 @@ enum Command {
         /// The title's executable (its settings may name the pipelines' folder).
         exe: Option<PathBuf>,
     },
+    /// Fetch NVIDIA's DLSS, DLSS frame generation and Streamline files from NVIDIA's GitHub
+    /// (about 70 MB, signatures checked) to where darner looks for them
+    /// (`<Darner folder>\nvidia-sdk`).
+    GetDlss,
+    /// Fetch AMD's FSR upscaling and frame generation files from AMD's GitHub (about 85 MB,
+    /// checked against the tested copies) to where darner looks for them
+    /// (`<Darner folder>\amd-fidelityfx`).
+    GetFsr,
     /// Inspect or set NVIDIA's shader heap (driver setting `0x001ABC0F`) to
     /// 1024 or 2048 MiB to prevent `0x887A0005` Device Lost crashes.
     #[cfg(windows)]
@@ -349,6 +358,11 @@ fn start(args: Vec<std::ffi::OsString>) -> Result<()> {
             #[cfg(not(windows))]
             let read: Option<(Option<u32>, bool)> = None;
             darner_hle::settings::shader_heap_is(read.map(|(mb, _)| mb));
+            // NVIDIA's and AMD's files this start would use and lacks, offered once (Darner's
+            // start), before the menu's choices prepare anything from their folders.
+            if execute {
+                sdk_offer::at_start(&exe);
+            }
             // The start options chosen in the settings menu, where the
             // environment and the command line leave them.
             let (stream_budget, card_budget) = run::menu_choices(&exe, stream_budget, card_budget);
@@ -379,6 +393,8 @@ fn start(args: Vec<std::ffi::OsString>) -> Result<()> {
             None => preload::run(exe.as_deref(), jobs.map(std::num::NonZeroUsize::get), used, all, record),
         },
         Command::ClearShaders { exe } => preload::start::clear_shaders(exe.as_deref()),
+        Command::GetDlss => sdk_offer::get_dlss(),
+        Command::GetFsr => sdk_offer::get_fsr(),
         #[cfg(windows)]
         Command::NvProfile { mb, remove, exes } => {
             if remove {

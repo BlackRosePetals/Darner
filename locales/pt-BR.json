@@ -1044,6 +1044,20 @@
         "status.taken_next_start": "Aplicado na próxima inicialização.",
         "status.texture_drop_inactive": "sem efeito: a escolha de banda do jogo não é a da camada nesta build",
         "status.upscaler_missing": "{0} ausente: {1}.",
-        "status.waits_frame_reset": "Aguardando a reinicialização de quadros do jogo."
+        "status.waits_frame_reset": "Aguardando a reinicialização de quadros do jogo.",
+        "play.download_multiple": "Baixar agora? [Y/n] ",
+        "play.dlss.offer": "Os arquivos de DLSS e geração de quadros da NVIDIA ainda não estão neste PC. São da própria NVIDIA,",
+        "play.dlss.licence": "sob as licenças da NVIDIA, e vêm de github.com/NVIDIA-RTX/Streamline (cerca de 70 MB, uma vez só).",
+        "play.dlss.missing": "Faltam arquivos de DLSS e geração de quadros da NVIDIA: o DLSS pode ficar desligado e a geração de quadros pode usar os arquivos mais antigos do driver (`darner get-dlss` os baixa).",
+        "play.dlss.skipped": "Não baixado. `darner get-dlss` faz isso depois.",
+        "play.dlss.ready": "Os arquivos da NVIDIA estão em {0}; o darner os usa a partir de agora.",
+        "play.fsr.offer": "O AMD FSR está escolhido, e os arquivos da AMD para ele ainda não estão neste PC.",
+        "play.fsr.instead_of_dlss": "Esta placa ({0}) não tem DLSS, ou não tem geração de quadros DLSS: o AMD FSR faz o upscaling ou gera os quadros nela.",
+        "play.fsr.offer_supported": "Os arquivos da AMD para isso ainda não estão neste PC.",
+        "play.fsr.licence": "São da própria AMD, sob a licença da AMD, e vêm de github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "(cerca de 85 MB, uma vez só).",
+        "play.fsr.missing": "Os arquivos FSR da AMD não estão aqui: o upscaling FSR e a geração de quadros ficam desligados (`darner get-fsr` os baixa).",
+        "play.fsr.skipped": "Não baixado. `darner get-fsr` faz isso depois.",
+        "play.fsr.ready": "Os arquivos da AMD estão em {0}; o darner os usa a partir de agora."
     }
 }

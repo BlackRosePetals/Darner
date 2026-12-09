@@ -1045,6 +1045,20 @@
         "status.taken_next_start": "Sonraki başlatmada uygulanır.",
         "status.texture_drop_inactive": "etkin değil: bu sürümde oyunun doku seviye seçimi devralınmadı",
         "status.upscaler_missing": "{0} kullanılamıyor: {1}.",
-        "status.waits_frame_reset": "Oyunun kare sıfırlaması bekleniyor."
+        "status.waits_frame_reset": "Oyunun kare sıfırlaması bekleniyor.",
+        "play.download_multiple": "Şimdi indirilsin mi? [Y/n] ",
+        "play.dlss.offer": "NVIDIA'nın DLSS ve kare oluşturma dosyaları bu bilgisayarda henüz yok. Bunlar NVIDIA'nın kendi dosyalarıdır,",
+        "play.dlss.licence": "NVIDIA'nın lisansları altındadır ve github.com/NVIDIA-RTX/Streamline adresinden gelir (yaklaşık 70 MB, bir kez).",
+        "play.dlss.missing": "NVIDIA'nın DLSS ve kare oluşturma dosyalarının hepsi burada değil: DLSS kapalı kalabilir, kare oluşturma da sürücünün daha eski dosyalarını kullanabilir (`darner get-dlss` bunları indirir).",
+        "play.dlss.skipped": "İndirilmedi. `darner get-dlss` bunu daha sonra yapar.",
+        "play.dlss.ready": "NVIDIA'nın dosyaları {0} içinde; darner bundan sonra bunları kullanır.",
+        "play.fsr.offer": "AMD FSR seçili, ancak AMD'nin bunun için gereken dosyaları bu bilgisayarda henüz yok.",
+        "play.fsr.instead_of_dlss": "Bu kartta ({0}) DLSS ya da DLSS kare oluşturma yok: bu kartta ölçeklemeyi veya kare oluşturmayı AMD FSR yapar.",
+        "play.fsr.offer_supported": "AMD'nin bunun için gereken dosyaları bu bilgisayarda henüz yok.",
+        "play.fsr.licence": "Bunlar AMD'nin kendi dosyalarıdır, AMD'nin lisansı altındadır ve github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK adresinden gelir",
+        "play.fsr.download_size": "(yaklaşık 85 MB, bir kez).",
+        "play.fsr.missing": "AMD'nin FSR dosyaları yok: FSR ölçekleme ve kare oluşturma kapalı kalır (`darner get-fsr` bunları indirir).",
+        "play.fsr.skipped": "İndirilmedi. `darner get-fsr` bunu daha sonra yapar.",
+        "play.fsr.ready": "AMD'nin dosyaları {0} içinde; darner bundan sonra bunları kullanır."
     }
 }

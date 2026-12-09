@@ -1048,6 +1048,20 @@
         "status.taken_next_start": "Wird beim nächsten Start übernommen.",
         "status.texture_drop_inactive": "nicht aktiv: Stufenwahl des Titels in diesem Build nicht ersetzt",
         "status.upscaler_missing": "{0} nicht verfügbar: {1}.",
-        "status.waits_frame_reset": "Wartet auf Frame-Reset des Titels."
+        "status.waits_frame_reset": "Wartet auf Frame-Reset des Titels.",
+        "play.download_multiple": "Jetzt herunterladen? [Y/n] ",
+        "play.dlss.offer": "NVIDIAs DLSS- und Frame-Generation-Dateien sind noch nicht auf diesem PC. Sie gehören NVIDIA,",
+        "play.dlss.licence": "stehen unter NVIDIAs Lizenzen und kommen von github.com/NVIDIA-RTX/Streamline (etwa 70 MB, einmalig).",
+        "play.dlss.missing": "NVIDIAs DLSS- und Frame-Generation-Dateien sind nicht vollständig da: DLSS bleibt womöglich aus, und Frame Generation nutzt womöglich die älteren Dateien des Treibers (`darner get-dlss` lädt sie).",
+        "play.dlss.skipped": "Nicht heruntergeladen. `darner get-dlss` holt das später nach.",
+        "play.dlss.ready": "NVIDIAs Dateien liegen in {0}; darner nutzt sie ab jetzt.",
+        "play.fsr.offer": "AMD FSR ist gewählt, und AMDs Dateien dafür sind noch nicht auf diesem PC.",
+        "play.fsr.instead_of_dlss": "Diese Grafikkarte ({0}) hat kein DLSS oder keine DLSS Frame Generation: AMD FSR skaliert darauf hoch oder erzeugt die Zwischenbilder.",
+        "play.fsr.offer_supported": "AMDs Dateien dafür sind noch nicht auf diesem PC.",
+        "play.fsr.licence": "Sie gehören AMD, stehen unter AMDs Lizenz und kommen von github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "(etwa 85 MB, einmalig).",
+        "play.fsr.missing": "AMDs FSR-Dateien sind nicht da: FSR-Hochskalierung und Frame Generation bleiben aus (`darner get-fsr` lädt sie).",
+        "play.fsr.skipped": "Nicht heruntergeladen. `darner get-fsr` holt das später nach.",
+        "play.fsr.ready": "AMDs Dateien liegen in {0}; darner nutzt sie ab jetzt."
     }
 }
