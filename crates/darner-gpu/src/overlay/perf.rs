@@ -232,7 +232,36 @@ mod sampler {
 
     use super::super::{Band, Panel, Row, Span, Tone};
     use crate::hostmem::{Place, Pool};
+    use crate::submitzones::{PLACES, Place as Stage, SPENT};
     use super::{BUSY, COPIED, Ordering, PRESENTS, Size, TOGGLES, session, toggles};
+
+    /// The per-phase bar's parts (Darner's SUBMIT bar): name, colour and
+    /// the places and stages they sum (`crate::submitzones`), per frame
+    /// and over every thread.
+    const PHASES: [(&str, [u8; 3], &[Stage]); 13] = [
+        ("perf.submit.lock", [255, 120, 110], &[Stage::Lock]),
+        ("perf.submit.plan", [120, 230, 180], &[Stage::Plan, Stage::Blocked, Stage::Begin]),
+        ("perf.submit.sweep", [150, 200, 120], &[Stage::Sweep]),
+        ("perf.submit.write_watch", [255, 190, 70], &[Stage::AskOnce]),
+        ("perf.submit.steps", [80, 214, 230], &[Stage::Steps, Stage::Preludes, Stage::Flush]),
+        ("perf.submit.snapshots", [140, 210, 235], &[Stage::Snapshots]),
+        (
+            "perf.submit.send",
+            [170, 155, 255],
+            &[Stage::PiecesSend, Stage::TextureSend, Stage::SmallSend, Stage::CardBefore, Stage::Execute],
+        ),
+        ("perf.submit.after", [160, 240, 205], &[Stage::After]),
+        ("perf.submit.sync", [255, 98, 124], &[Stage::Sync]),
+        ("perf.submit.flights", [200, 120, 255], &[Stage::Join, Stage::Most]),
+        ("perf.submit.landings", [255, 230, 100], &[Stage::Land, Stage::Release]),
+        ("perf.submit.title_calls", [255, 140, 70], &[Stage::Queue, Stage::Present, Stage::Signal, Stage::Wait]),
+        ("perf.submit.frame_wait", [136, 140, 150], &[Stage::FrameWait]),
+    ];
+    /// How much of each new sample the bar takes; the rest is what it
+    /// showed, so that one slow frame does not throw it about.
+    const SMOOTH: f32 = 0.25;
+    /// The bar's mark: a frame at 30 fps.
+    const MARK_MS: f32 = 1000.0 / 30.0;
 
     /// The panel's width in characters with English labels: its values are
     /// laid against it, and [`Panel::fit`] widens the panel when a
@@ -267,6 +296,11 @@ mod sampler {
         refreshed: Option<Instant>,
         /// The presents' count at the last refreshes, oldest first.
         presents: VecDeque<(Instant, u64)>,
+        /// [`SPENT`] at the last refresh, the frames since,
+        /// and the per-phase bar's smoothed milliseconds a frame.
+        spent: [u64; PLACES],
+        frames_since: u32,
+        phases: Option<[f32; PHASES.len()]>,
         /// The widest the panel was made while it shows: it does not
         /// narrow again as a row comes and goes or a figure loses a digit,
         /// which would move every value at the refresh.
@@ -307,6 +341,9 @@ mod sampler {
                 minute_ms: 0.0,
                 refreshed: None,
                 presents: VecDeque::with_capacity(PRESENT_SAMPLES + 1),
+                spent: std::array::from_fn(|i| SPENT[i].load(Ordering::Relaxed)),
+                frames_since: 0,
+                phases: None,
                 columns: COLUMNS,
             });
         }
@@ -319,6 +356,7 @@ mod sampler {
             }
             s.minute.push_back(ms);
             s.minute_ms += ms;
+            s.frames_since += 1;
             while s.minute.len() > 1 && s.minute_ms - s.minute[0] >= LOWS_OVER_MS {
                 s.minute_ms -= s.minute.pop_front().unwrap_or(0.0);
             }
@@ -328,6 +366,7 @@ mod sampler {
             return;
         }
         s.refreshed = Some(now);
+        s.sample_phases();
         s.presents.push_back((now, PRESENTS.load(Ordering::Relaxed)));
         if s.presents.len() > PRESENT_SAMPLES {
             s.presents.pop_front();
@@ -455,6 +494,46 @@ mod sampler {
     }
 
     impl Sampler {
+        /// The per-phase bar's new sample: [`SPENT`] since the last refresh,
+        /// per frame since, smoothed.
+        fn sample_phases(&mut self) {
+            let now: [u64; PLACES] = std::array::from_fn(|i| SPENT[i].load(Ordering::Relaxed));
+            if self.frames_since > 0 {
+                let frames = self.frames_since as f32;
+                let fresh: [f32; PHASES.len()] = std::array::from_fn(|p| {
+                    let ns: u64 = PHASES[p].2.iter().map(|&st| now[st as usize].saturating_sub(self.spent[st as usize])).sum();
+                    ns as f32 / 1e6 / frames
+                });
+                self.phases = Some(match self.phases {
+                    Some(old) => std::array::from_fn(|p| old[p] + SMOOTH * (fresh[p] - old[p])),
+                    None => fresh,
+                });
+            }
+            self.spent = now;
+            self.frames_since = 0;
+        }
+
+        /// The per-phase bar: the phases' milliseconds a frame stacked on a
+        /// scale of at least [`MARK_MS`] with a mark there, then a row for
+        /// each phase of 0.1 ms or more, its name in its colour.
+        fn phase_rows(&self, rows: &mut Vec<Row>, frame_ms: f32) {
+            let Some(phases) = self.phases else { return };
+            let total: f32 = phases.iter().sum();
+            rows.push(line(darner_core::i18n::text("perf.submit"), format!("{total:.1} ms"), Tone::Value));
+            let scale = MARK_MS.max(frame_ms).max(total).max(0.001);
+            let share = |ms: f32| ((ms / scale).clamp(0.0, 1.0) * f32::from(u16::MAX)) as u16;
+            let parts = PHASES.iter().zip(phases).map(|(&(_, c, _), ms)| (share(ms), c)).collect();
+            rows.push(Row { band: Band::Meter { parts, mark: Some(share(MARK_MS)), thick: 4 }, spans: Vec::new() });
+            for (&(key, c, _), ms) in PHASES.iter().zip(phases) {
+                if ms >= 0.1 {
+                    rows.push(Row {
+                        band: Band::Plain,
+                        spans: vec![span(0, darner_core::i18n::text(key), Tone::Rgb(c)), right(format!("{ms:.1} ms"), Tone::Text)],
+                    });
+                }
+            }
+        }
+
         fn panel(&self) -> Panel {
             // The title's frames: the last second's rate, large, and its
             // frame time; after the rate, in brackets, what the swap chain
@@ -543,6 +622,8 @@ mod sampler {
                     Tone::Value,
                 ));
             }
+            // The frame's phases (Darner's per-phase bar, F3).
+            self.phase_rows(&mut rows, if n > 0 { sum / n as f32 } else { 0.0 });
             // Memory: the process's committed private memory, labelled
             // Commit, not RAM: it counts pages committed whether in the PC's
             // physical memory or not, so it reads above the resident figure
