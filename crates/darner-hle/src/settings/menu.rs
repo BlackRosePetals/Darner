@@ -292,6 +292,19 @@ pub(super) fn pick(index: usize) -> Pick {
     index.checked_sub(1)
 }
 
+/// Starts listening for the key or mouse button to put on the control
+/// `control_idx` (of `mouse::CONTROLS`), as Enter on its row in the classic
+/// Controls tab does: the new look's KEY BINDINGS rows (Darner's).
+pub(super) fn start_rebind(s: &mut State, control_idx: usize) {
+    mouse::set_capturing_rebind(true);
+    s.menu.rebind = Some(Rebind { control_idx, wait_release: true });
+}
+
+/// The control whose key is being listened for, if one is.
+pub(super) fn rebinding(s: &State) -> Option<usize> {
+    s.menu.rebind.map(|rb| rb.control_idx)
+}
+
 /// Whether the menu is shown (the map's mouse stays out of the way while it is).
 pub fn is_open() -> bool {
     super::menu_open()

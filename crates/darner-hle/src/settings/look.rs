@@ -56,6 +56,16 @@ pub(super) enum Item {
     Restart(&'static str),
     /// Keyboard driving (takes effect after a restart).
     KeyboardDriving,
+    /// Darner's MOUSE AND KEYBOARD: `enabled` in `controls.ini`, at once.
+    Mnk,
+    /// One of Darner's KEY BINDINGS: a control of `mouse::CONTROLS`; Enter,
+    /// then a key or mouse button puts it on it.
+    Bind(usize),
+    /// The key layout (`mouse::Profile`: classic, modern, custom), at once.
+    Profile,
+    /// An action: every key, the mouse's sensitivity and its switches back to
+    /// their defaults (`mouse::reset_defaults`), on a second press.
+    ResetControls,
 }
 
 struct Section {
@@ -116,17 +126,95 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "look.tab.controls",
         &[
-            ("look.section.mouse", &["+sensitivity", "+invert_y", "+wheel_invert", "+map_drag_invert"]),
+            // Darner's Controls page: CONTROLS, MOUSE AND KEYBOARD, MOUSE CAPTURE,
+            // ENGLISH KEYBOARD; the mouse's rows with DIRECT MOUSE AIM and MAP KEY
+            // SPEED; the pads' with OTHER CONTROLLERS and STADIA CONTROLLER; and
+            // KEY BINDINGS' list (`fill_bindings`).
+            ("look.section.input", &["+controls", "*mnk", "+mouse_capture", "+english_keyboard"]),
+            (
+                "look.section.mouse",
+                &["+sensitivity", "+native_mouse", "+invert_y", "+wheel_invert", "+map_drag_invert", "+map_key_speed"],
+            ),
             ("look.section.camera", &["first_person", "+vehicle_auto_center"]),
             ("look.section.vehicle", &["*keyboard_driving"]),
             (
                 "look.section.pad",
-                &["+controls", "+prompts", "+dualsense", "+ds_triggers", "+ds_trigger_strength", "+ds_lightbar", "+ds_haptics", "+haptics_gain"],
+                &[
+                    "+prompts",
+                    "+dualsense",
+                    "+ds_triggers",
+                    "+ds_trigger_strength",
+                    "+ds_lightbar",
+                    "+ds_haptics",
+                    "+haptics_gain",
+                    "+generic_pads",
+                    "+hid_pads",
+                ],
             ),
+            (BINDINGS, &[]),
         ],
     ),
     ("look.tab.tools", &[("look.section.menu", &["*style", "*see", "*text", "*export", "*import", "*restart"]), ("look.section.shaders", &["*preload", "+preload_workers", "*clear_shaders"])]),
 ];
+
+/// The section of KEY BINDINGS (Darner's): a row per control of
+/// `mouse::CONTROLS`, filled in by [`fill_bindings`].
+const BINDINGS: &str = "look.section.bindings";
+
+/// The rows of KEY BINDINGS' section: the key layout (the classic F10
+/// Controls tab's profile), every control the keys and mouse buttons can be
+/// put on, then the action that resets them all (its Reset defaults).
+fn fill_bindings(tabs: &mut [Tab]) {
+    for section in tabs.iter_mut().flat_map(|t| t.sections.iter_mut()).filter(|s| s.title == BINDINGS) {
+        section.items = std::iter::once(Item::Profile)
+            .chain((0..mouse::CONTROLS.len()).map(Item::Bind))
+            .chain(std::iter::once(Item::ResetControls))
+            .collect();
+    }
+}
+
+/// The key layouts' names, in `mouse::Profile::ALL`'s order.
+fn profile_name(p: mouse::Profile) -> &'static str {
+    t(match p {
+        mouse::Profile::Classic => "look.profile.classic",
+        mouse::Profile::Modern => "look.profile.modern",
+        mouse::Profile::Custom => "look.profile.custom",
+    })
+}
+
+fn profile_index() -> usize {
+    mouse::Profile::ALL.iter().position(|&p| p == mouse::profile()).unwrap_or(0)
+}
+
+/// The key layout set (live, kept in `controls.ini`), as the classic tab does.
+fn set_profile(s: &mut State, to: usize) {
+    let p = mouse::Profile::ALL[to.min(mouse::Profile::ALL.len() - 1)];
+    if p == mouse::profile() {
+        return;
+    }
+    match mouse::set_profile(p) {
+        Ok(path) => println!("settings       menu: key layout -> {} ({})", p.as_str(), path.display()),
+        Err(e) => s.menu.note = Some(darner_core::i18n::format("look.mnk.not_saved", &[&e])),
+    }
+}
+
+/// Whether MOUSE AND KEYBOARD is fixed by what goes first: `DARNER_CONTROLS`
+/// (pad or mnk) or `DARNER_MNK`.
+fn mnk_fixed() -> Option<&'static str> {
+    if mouse::controls_mode() != mouse::ControlsMode::Auto {
+        Some("DARNER_CONTROLS")
+    } else if std::env::var_os("DARNER_MNK").is_some_and(|v| !v.is_empty()) {
+        Some("DARNER_MNK")
+    } else {
+        None
+    }
+}
+
+/// A control's keys as KEY BINDINGS shows them: none in the language shown.
+fn binding_shown(control: usize) -> String {
+    let shown = mouse::format_binding(mouse::CONTROLS[control].key);
+    if shown == "(unbound)" { t("look.bind.none").to_owned() } else { shown }
+}
 
 /// The untested options' tabs, by their keys.
 const UNTESTED_TABS: [&str; 4] = ["look.tab.quality", "look.tab.shadows", "look.tab.textures", "look.tab.water"];
@@ -195,6 +283,9 @@ fn tabs(s: &State) -> Vec<Tab> {
                             if k == "*keyboard_driving" {
                                 return Some(Item::KeyboardDriving);
                             }
+                            if k == "*mnk" {
+                                return Some(Item::Mnk);
+                            }
                             if let Some(key) = k.strip_prefix('+') {
                                 return super::extra::start(key).map(Item::Start);
                             }
@@ -210,6 +301,7 @@ fn tabs(s: &State) -> Vec<Tab> {
                 .collect(),
         })
         .collect();
+    fill_bindings(&mut tabs);
     // Tested options this layout does not name: under "Other" in the first tab.
     let other: Vec<Item> = (0..s.opts.len())
         .filter(|&o| !placed[o] && s.opts[o].def.page == Page::Picture)
@@ -256,6 +348,8 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
+        Item::Mnk if mnk_fixed().is_none() => Some((2, usize::from(mouse::live_enabled()))),
+        Item::Profile => Some((mouse::Profile::ALL.len(), profile_index())),
         _ => None,
     }
 }
@@ -293,7 +387,20 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             }
         }
         Item::KeyboardDriving => menu::set_keyboard_driving(s, to != 0),
-        Item::Restart(_) | Item::Export | Item::Import => {}
+        Item::Mnk => set_mnk(s, to != 0),
+        Item::Profile => set_profile(s, to),
+        Item::Restart(_) | Item::Export | Item::Import | Item::Bind(_) | Item::ResetControls => {}
+    }
+}
+
+/// MOUSE AND KEYBOARD set (live, kept in `controls.ini`).
+fn set_mnk(s: &mut State, on: bool) {
+    if on == mouse::live_enabled() {
+        return;
+    }
+    match mouse::set_live_enabled(on) {
+        Ok(path) => println!("settings       menu: mouse and keyboard -> {} ({})", if on { "on" } else { "off" }, path.display()),
+        Err(e) => s.menu.note = Some(darner_core::i18n::format("look.mnk.not_saved", &[&e])),
     }
 }
 
@@ -309,6 +416,7 @@ pub(super) fn act_on(s: &mut State, act: u32) {
     // A restart row pressed once: its "press again" note stands.
     let armed = match list.get(at) {
         Some(Item::Restart(key)) => s.menu.note.as_deref() == Some(t(&format!("{key}.again"))),
+        Some(Item::ResetControls) => s.menu.note.as_deref() == Some(t("look.reset_controls.again")),
         _ => false,
     };
     s.menu.note = None;
@@ -456,6 +564,39 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                 let to = if act & RESET != 0 { 0 } else { 1 - now };
                 if to != now {
                     menu::set_keyboard_driving(s, to != 0);
+                }
+            }
+            Some(Item::Mnk) => match mnk_fixed() {
+                Some(var) => s.menu.note = Some(darner_core::i18n::format("look.start.fixed_by", &[&var])),
+                // Off by default: the mouse is not captured unless it is on.
+                None => set_mnk(s, act & RESET == 0 && !mouse::live_enabled()),
+            },
+            Some(Item::Profile) => {
+                let n = mouse::Profile::ALL.len();
+                let now = profile_index();
+                let to = if act & RESET != 0 { 0 } else if back { (now + n - 1) % n } else { (now + 1) % n };
+                set_profile(s, to);
+            }
+            Some(Item::ResetControls) => {
+                if act & CONFIRM != 0 {
+                    if !armed {
+                        s.menu.note = Some(t("look.reset_controls.again").to_owned());
+                    } else {
+                        s.menu.note = Some(match mouse::reset_defaults() {
+                            Ok(_) => t("look.reset_controls.done").to_owned(),
+                            Err(e) => darner_core::i18n::format("look.mnk.not_saved", &[&e]),
+                        });
+                    }
+                }
+            }
+            Some(&Item::Bind(i)) => {
+                if act & CONFIRM != 0 {
+                    if mouse::live_enabled() {
+                        menu::start_rebind(s, i);
+                        s.menu.note = Some(t("look.bind.listening").to_owned());
+                    } else {
+                        s.menu.note = Some(t("look.bind.needs_mnk").to_owned());
+                    }
                 }
             }
             Some(&Item::Opt(o)) => match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
@@ -625,6 +766,48 @@ fn view(s: &State) -> View {
                         pending,
                     }
                 }
+                Item::Mnk => {
+                    let on = mouse::live_enabled();
+                    Line::Row {
+                        label: t("look.mnk.label").to_owned(),
+                        value: t(if on { "menu.choice.on" } else { "menu.choice.off" }).to_owned(),
+                        values: vec![t("menu.choice.off").to_owned(), t("menu.choice.on").to_owned()],
+                        control: Control::Switch(on),
+                        dim: mnk_fixed().is_some(),
+                        pending: false,
+                    }
+                }
+                Item::Profile => {
+                    let values: Vec<String> = mouse::Profile::ALL.iter().map(|&p| profile_name(p).to_owned()).collect();
+                    Line::Row {
+                        label: t("look.profile.label").to_owned(),
+                        value: values[profile_index()].clone(),
+                        values,
+                        control: Control::Choice,
+                        dim: !mouse::live_enabled(),
+                        pending: false,
+                    }
+                }
+                Item::ResetControls => Line::Row {
+                    label: t("look.reset_controls.label").to_owned(),
+                    value: t("look.reset_controls.value").to_owned(),
+                    values: vec![t("look.reset_controls.value").to_owned()],
+                    control: Control::Choice,
+                    dim: false,
+                    pending: false,
+                },
+                Item::Bind(i) => {
+                    let value = if menu::rebinding(s) == Some(i) { t("look.bind.press").to_owned() } else { binding_shown(i) };
+                    Line::Row {
+                        label: t(&format!("look.bind.{}", mouse::CONTROLS[i].key)).to_owned(),
+                        values: vec![value.clone()],
+                        value,
+                        control: Control::Choice,
+                        // Darner's: the keys play only with mouse and keyboard on.
+                        dim: !mouse::live_enabled(),
+                        pending: false,
+                    }
+                }
                 Item::Text => Line::Row {
                     label: t("look.text.label").to_owned(),
                     value: t(text_size(s).1).to_owned(),
@@ -750,6 +933,43 @@ fn view(s: &State) -> View {
             ],
             Vec::new(),
         ),
+        Some(Item::Mnk) => {
+            let on = mouse::live_enabled();
+            let mut notes = vec![t("look.mnk.now").to_owned()];
+            if let Some(var) = mnk_fixed() {
+                notes.push(darner_core::i18n::format("look.start.fixed_by", &[&var]));
+            }
+            (
+                t("look.mnk.label").to_owned(),
+                t("look.mnk.about").to_owned(),
+                vec![(t("menu.choice.off").to_owned(), !on), (t("menu.choice.on").to_owned(), on)],
+                notes,
+            )
+        }
+        Some(Item::Profile) => (
+            t("look.profile.label").to_owned(),
+            t("look.profile.about").to_owned(),
+            mouse::Profile::ALL.iter().map(|&p| (profile_name(p).to_owned(), p == mouse::profile())).collect(),
+            vec![t("look.bind.saved").to_owned()],
+        ),
+        Some(Item::ResetControls) => (
+            t("look.reset_controls.label").to_owned(),
+            t("look.reset_controls.about").to_owned(),
+            Vec::new(),
+            vec![t("look.bind.saved").to_owned()],
+        ),
+        Some(&Item::Bind(i)) => {
+            let mut notes = vec![t("look.bind.saved").to_owned()];
+            if !mouse::live_enabled() {
+                notes.push(t("look.bind.needs_mnk").to_owned());
+            }
+            (
+                t(&format!("look.bind.{}", mouse::CONTROLS[i].key)).to_owned(),
+                t("look.bind.about").to_owned(),
+                vec![(binding_shown(i), true)],
+                notes,
+            )
+        }
         Some(Item::Text) => (
             t("look.text.label").to_owned(),
             t("look.text.about").to_owned(),
@@ -782,6 +1002,7 @@ fn view(s: &State) -> View {
                     | "ds_trigger_strength"
                     | "ds_lightbar"
                     | "haptics_gain"
+                    | "map_key_speed"
             ) || o.key.starts_with("panel_")
                 || (o.key == "ds_haptics" && crate::modules::gameinput::dualsense_haptics_live())
             {
@@ -791,6 +1012,16 @@ fn view(s: &State) -> View {
             };
             if super::extra::fixed(i) {
                 notes.push(darner_core::i18n::format("look.start.fixed_by", &[&o.first.unwrap_or("")]));
+            }
+            if o.key == "controls" {
+                // Darner's fourth value, which the row's text came before.
+                notes.push(t("look.controls.dualsense_about").to_owned());
+            }
+            if o.key == "native_mouse" && !mouse::live_enabled() {
+                notes.push(t("look.native_mouse.needs_mnk").to_owned());
+            }
+            if o.key == "mouse_capture" && !mouse::live_enabled() {
+                notes.push(t("look.mouse_capture.needs_mnk").to_owned());
             }
             (
                 t(&format!("look.start.{}.label", o.key)).to_owned(),
@@ -1087,6 +1318,52 @@ mod tests {
                 .iter()
                 .any(|(_, items)| items.contains(&"*keyboard_driving"))
         );
+    }
+
+    #[test]
+    fn controls_tab_has_every_darner_controls_row() {
+        let controls = LAYOUT.iter().find(|(tab, _)| *tab == "look.tab.controls").expect("controls tab");
+        let keys: Vec<&str> = controls.1.iter().flat_map(|(_, items)| items.iter().copied()).collect();
+        for key in [
+            "+controls",
+            "*mnk",
+            "+mouse_capture",
+            "+english_keyboard",
+            "+native_mouse",
+            "+invert_y",
+            "+wheel_invert",
+            "+map_drag_invert",
+            "+map_key_speed",
+            "+vehicle_auto_center",
+            "+prompts",
+            "+dualsense",
+            "+ds_triggers",
+            "+ds_trigger_strength",
+            "+ds_haptics",
+            "+generic_pads",
+            "+hid_pads",
+        ] {
+            assert!(keys.contains(&key), "{key} not in the Controls tab");
+            if let Some(start) = key.strip_prefix('+') {
+                assert!(super::super::extra::start(start).is_some(), "{start} is no start option");
+            }
+        }
+        assert!(controls.1.iter().any(|(title, _)| *title == BINDINGS));
+    }
+
+    #[test]
+    fn key_bindings_list_every_control_with_a_label_in_every_language() {
+        let mut tabs = vec![Tab { name: "look.tab.controls", sections: vec![Section { title: BINDINGS, items: Vec::new() }] }];
+        fill_bindings(&mut tabs);
+        let items = &tabs[0].sections[0].items;
+        assert_eq!(items.len(), mouse::CONTROLS.len() + 2);
+        assert_eq!(items[0], Item::Profile);
+        assert_eq!(items[items.len() - 1], Item::ResetControls);
+        assert!(items[1..items.len() - 1].iter().enumerate().all(|(i, item)| *item == Item::Bind(i)));
+        for control in mouse::CONTROLS {
+            let key = format!("look.bind.{}", control.key);
+            assert!(darner_core::i18n::lookup(&key).is_some(), "{key} has no text");
+        }
     }
 
     fn sample(ask_reset: bool) -> View {

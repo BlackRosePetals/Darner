@@ -904,6 +904,51 @@ fn rebar_is_off_until_the_player_turns_it_on() {
 /// title's settings file, `darner_hle::settings`): each variable the
 /// environment does not set is set from it, each budget the command line
 /// does not give is taken from it. Run before the advisor, mods and title.
+/// F1 > Controls' rows from Darner (`darner_hle::settings`' start options),
+/// each to its variable for this start unless the environment set it: MOUSE
+/// CAPTURE, DIRECT MOUSE AIM, MAP KEY SPEED, ENGLISH KEYBOARD, OTHER
+/// CONTROLLERS and STADIA CONTROLLER. Then CONTROLS' DUALSENSE (NATIVE),
+/// from the menu or the environment: pads only, the PlayStation pads read
+/// beside XInput's and their prompts, unless those are set.
+fn controls_choices(value: &dyn Fn(&str) -> Option<String>) {
+    let set = |var: &'static str, to: &str, by_menu: bool| {
+        // SAFETY: at the start, before any thread of ours reads the environment.
+        unsafe { std::env::set_var(var, to) };
+        if by_menu {
+            darner_hle::settings::set_by_menu(var);
+        }
+        println!("settings       menu: {var}={to}");
+    };
+    for (_, var, to) in controls_menu_vars(value) {
+        if std::env::var_os(var).is_none() {
+            set(var, &to, true);
+        }
+    }
+    if std::env::var("DARNER_CONTROLS").is_ok_and(|v| v.trim().eq_ignore_ascii_case("dualsense")) {
+        for (var, to) in [("DARNER_DUALSENSE", "1"), ("DARNER_PROMPTS", "playstation")] {
+            if std::env::var_os(var).is_none() {
+                set(var, to, false);
+            }
+        }
+    }
+}
+
+/// [`controls_choices`]' variables from the menu's values (`value`): those
+/// that differ from the default.
+fn controls_menu_vars(value: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, &'static str, String)> {
+    let rows: [(&str, &'static str, fn(&str) -> Option<String>); 6] = [
+        ("mouse_capture", "DARNER_MOUSE_CAPTURE", |v| (v == "0").then(|| "0".to_owned())),
+        ("native_mouse", "DARNER_NATIVE_MOUSE", |v| (v == "0").then(|| "0".to_owned())),
+        ("map_key_speed", "DARNER_KEY_STICK_MENU", |v| {
+            darner_hle::settings::MAP_KEY_SPEEDS.iter().map(|(s, _)| *s).find(|s| !s.is_empty() && *s == v).map(str::to_owned)
+        }),
+        ("english_keyboard", "DARNER_IME_ENGLISH", |v| (v == "1").then(|| "1".to_owned())),
+        ("generic_pads", "DARNER_GENERIC_PADS", |v| (v == "0").then(|| "0".to_owned())),
+        ("hid_pads", "DARNER_HID_PADS", |v| (v == "0").then(|| "0".to_owned())),
+    ];
+    rows.iter().filter_map(|&(key, var, to)| Some((key, var, to(&value(key)?)?))).collect()
+}
+
 pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Option<u64>, Option<u64>) {
     let Ok(cfg) = darner_core::Config::load() else { return (stream, card) };
     let title_dir = exe.parent().unwrap_or(Path::new("."));
@@ -916,6 +961,7 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
         ("controls", "DARNER_CONTROLS", |v| match v {
             "mnk" => Some("mnk"),
             "pad" => Some("pad"),
+            "dualsense" => Some("dualsense"),
             _ => None,
         }),
         ("prompts", "DARNER_PROMPTS", |v| match v {
@@ -1048,6 +1094,7 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
             println!("settings       menu: {var}={to}");
         }
     }
+    controls_choices(&value);
     // F1 ReBAR (Darner's default: off until the player turns it on). Off, the
     // layer makes no card memory the CPU maps (`DARNER_GPU_UPLOAD=0`).
     if std::env::var_os("DARNER_GPU_UPLOAD").is_none() && rebar_off(value("rebar").as_deref()) {
@@ -1120,6 +1167,42 @@ fn quiet_title_watchdog(base: usize, hash: &blake3::Hash) -> Option<QuietTitleWa
             );
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod controls_menu_tests {
+    use super::controls_menu_vars;
+
+    #[test]
+    fn only_values_off_the_default_become_variables() {
+        let kept = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| (*v).to_owned())
+        };
+        assert!(controls_menu_vars(&kept(&[])).is_empty());
+        let all = kept(&[
+            ("mouse_capture", "0"),
+            ("native_mouse", "0"),
+            ("map_key_speed", "0.25"),
+            ("english_keyboard", "1"),
+            ("generic_pads", "0"),
+            ("hid_pads", "0"),
+        ]);
+        let vars: Vec<(&str, String)> = controls_menu_vars(&all).into_iter().map(|(_, var, to)| (var, to)).collect();
+        assert_eq!(
+            vars,
+            [
+                ("DARNER_MOUSE_CAPTURE", "0".to_owned()),
+                ("DARNER_NATIVE_MOUSE", "0".to_owned()),
+                ("DARNER_KEY_STICK_MENU", "0.25".to_owned()),
+                ("DARNER_IME_ENGLISH", "1".to_owned()),
+                ("DARNER_GENERIC_PADS", "0".to_owned()),
+                ("DARNER_HID_PADS", "0".to_owned()),
+            ]
+        );
+        // The defaults, and values the rows do not have, set nothing.
+        let defaults = kept(&[("mouse_capture", "1"), ("map_key_speed", "9"), ("english_keyboard", "0"), ("hid_pads", "1")]);
+        assert!(controls_menu_vars(&defaults).is_empty());
     }
 }
 

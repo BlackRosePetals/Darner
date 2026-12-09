@@ -49,6 +49,15 @@ pub const PRELOAD_WORKERS: &[(&str, &str)] = &[
 ];
 const ON_OFF: &[(&str, &str)] = &[("1", "menu.choice.on"), ("0", "menu.choice.off")];
 
+/// MAP KEY SPEED's values (`DARNER_KEY_STICK_MENU`): the default (0.5) first.
+pub const MAP_KEY_SPEEDS: &[(&str, &str)] = &[
+    ("", "look.map_key_speed.default"),
+    ("0.25", "0.25"),
+    ("0.4", "0.4"),
+    ("0.75", "0.75"),
+    ("1", "look.map_key_speed.full"),
+];
+
 /// Every start option, by its key in `LAYOUT` (`+key`).
 pub(super) const STARTS: &[Start] = &[
     Start {
@@ -68,7 +77,14 @@ pub(super) const STARTS: &[Start] = &[
     Start {
         key: "controls",
         store: Store::Menu,
-        values: &[("auto", "menu.choice.auto"), ("mnk", "look.controls.mnk"), ("pad", "look.controls.pad")],
+        values: &[
+            ("auto", "menu.choice.auto"),
+            ("mnk", "look.controls.mnk"),
+            ("pad", "look.controls.pad"),
+            // Darner's DUALSENSE (NATIVE): pads only, PlayStation pads read
+            // beside XInput's and their prompts (`darner run`).
+            ("dualsense", "look.controls.dualsense"),
+        ],
         first: Some("DARNER_CONTROLS"),
     },
     Start {
@@ -230,6 +246,15 @@ pub(super) const STARTS: &[Start] = &[
     // Darner's PRECOMPILE WORKERS (Tools): the workers of the next shader preload
     // (`darner preload`, `DARNER_PRELOAD_JOBS`); auto is each step's own default.
     Start { key: "preload_workers", store: Store::Menu, values: PRELOAD_WORKERS, first: Some("DARNER_PRELOAD_JOBS") },
+    // Darner's Controls rows (its F1 menu): MOUSE CAPTURE, DIRECT MOUSE AIM,
+    // MAP KEY SPEED (live), ENGLISH KEYBOARD, OTHER CONTROLLERS and STADIA
+    // CONTROLLER. `darner run` hands each to the next start as its variable.
+    Start { key: "mouse_capture", store: Store::Menu, values: ON_OFF, first: Some("DARNER_MOUSE_CAPTURE") },
+    Start { key: "native_mouse", store: Store::Menu, values: ON_OFF, first: Some("DARNER_NATIVE_MOUSE") },
+    Start { key: "map_key_speed", store: Store::Menu, values: MAP_KEY_SPEEDS, first: Some("DARNER_KEY_STICK_MENU") },
+    Start { key: "english_keyboard", store: Store::Menu, values: OFF_ON, first: Some("DARNER_IME_ENGLISH") },
+    Start { key: "generic_pads", store: Store::Menu, values: ON_OFF, first: Some("DARNER_GENERIC_PADS") },
+    Start { key: "hid_pads", store: Store::Menu, values: ON_OFF, first: Some("DARNER_HID_PADS") },
     Start {
         key: "graphics_preset",
         store: Store::Menu,
@@ -414,6 +439,12 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
             name(o.values[to].1),
             if now { "" } else { " at the next start" }
         );
+        return;
+    }
+    if o.key == "map_key_speed" {
+        // At once, as in Darner.
+        crate::modules::gameinput::set_key_stick_menu(value);
+        println!("settings       menu: map_key_speed -> {}", name(o.values[to].1));
         return;
     }
     if o.key == "haptics_gain" {

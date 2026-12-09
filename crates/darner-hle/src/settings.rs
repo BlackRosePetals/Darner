@@ -414,6 +414,7 @@ fn ours_status(target: Target) -> String {
 }
 
 pub use extra::{PRELOAD_WORKERS, restart_to_clear_shaders, restart_to_preload, set_by_menu, shader_heap_is};
+pub use extra::MAP_KEY_SPEEDS;
 
 /// The menu's own file beside the settings file (`menu::menu_file`).
 fn menu_path(settings: &Path) -> PathBuf {
