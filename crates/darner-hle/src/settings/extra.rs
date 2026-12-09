@@ -48,6 +48,9 @@ pub const PRELOAD_WORKERS: &[(&str, &str)] = &[
     ("32", "32"),
 ];
 const ON_OFF: &[(&str, &str)] = &[("1", "menu.choice.on"), ("0", "menu.choice.off")];
+
+/// A part of the stats panel: shown (the default) or hidden.
+const SHOWN_HIDDEN: &[(&str, &str)] = &[("1", "look.value.shown"), ("0", "look.value.hidden")];
 /// Darner's stages of a renderer switch (F1 > Advanced): 2 first, its default.
 const STAGES: &[(&str, &str)] = &[("2", "2"), ("1", "1"), ("0", "look.advanced.stage_off")];
 
@@ -345,6 +348,22 @@ pub(super) const STARTS: &[Start] = &[
     Start { key: "force_mfg_rtx40", store: Store::Menu, values: OFF_ON, first: Some("DARNER_FORCE_MFG_RTX40") },
     Start { key: "what_limits_fps", store: Store::Menu, values: OFF_ON, first: Some("DARNER_ADVISOR") },
     Start { key: "fps_line", store: Store::Menu, values: ON_OFF, first: Some("DARNER_FPS_LINE") },
+    // Darner's Stats rows: what the panel (F3) shows, at once (`DARNER_PANEL_*`).
+    Start {
+        key: "stats_see",
+        store: Store::Menu,
+        values: &[("", "look.stats_see.default"), ("25", "25%"), ("50", "50%"), ("75", "75%"), ("100", "100%")],
+        first: Some("DARNER_PANEL_SEE"),
+    },
+    Start { key: "stats_fps", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_FPS") },
+    Start { key: "stats_game", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_GAME") },
+    Start { key: "stats_picture", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_PICTURE") },
+    Start { key: "stats_gpu", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_GPU") },
+    Start { key: "stats_memory", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_MEMORY") },
+    Start { key: "stats_cpu", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_CPU") },
+    Start { key: "stats_specs", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_SPECS") },
+    Start { key: "stats_graphs", store: Store::Menu, values: SHOWN_HIDDEN, first: Some("DARNER_PANEL_GRAPHS") },
+    Start { key: "stats_cost", store: Store::Menu, values: OFF_ON, first: Some("DARNER_PANEL_COST") },
     Start { key: "tearing", store: Store::Menu, values: ON_OFF, first: Some("DARNER_TEARING") },
     Start {
         key: "pace",
@@ -623,6 +642,22 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
     if o.key.starts_with("panel_") {
         // At once: the panels read it at their next painting.
         darner_gpu::overlay::panels::set(o.key, value);
+        println!("settings       menu: {} -> {}", o.key, name(o.values[to].1));
+        return;
+    }
+    if let Some(var) = o.key.strip_prefix("stats_").and_then(|_| o.first) {
+        // At once, as in Darner: the panel reads its `DARNER_PANEL_*` switches
+        // each time it is drawn.
+        // SAFETY: the panel reads them through `std::env`, which holds the same
+        // lock as this write; nothing outside Rust reads these variables.
+        unsafe {
+            if value.is_empty() {
+                std::env::remove_var(var);
+            } else {
+                std::env::set_var(var, value);
+            }
+        }
+        set_by_menu(var);
         println!("settings       menu: {} -> {}", o.key, name(o.values[to].1));
         return;
     }

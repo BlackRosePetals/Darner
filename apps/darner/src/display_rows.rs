@@ -29,6 +29,23 @@ const ROWS: &[(&str, &str, fn(&str) -> Option<&'static str>)] = &[
         _ => None,
     }),
     ("skip_start", "DARNER_SKIP_START", |v| (v == "1").then_some("1")),
+    // F1 > Stats: the parts of the panel (Darner's), changed at once in the menu too.
+    ("stats_see", "DARNER_PANEL_SEE", |v| match v {
+        "25" => Some("25"),
+        "50" => Some("50"),
+        "75" => Some("75"),
+        "100" => Some("100"),
+        _ => None,
+    }),
+    ("stats_fps", "DARNER_PANEL_FPS", |v| (v == "0").then_some("0")),
+    ("stats_game", "DARNER_PANEL_GAME", |v| (v == "0").then_some("0")),
+    ("stats_picture", "DARNER_PANEL_PICTURE", |v| (v == "0").then_some("0")),
+    ("stats_gpu", "DARNER_PANEL_GPU", |v| (v == "0").then_some("0")),
+    ("stats_memory", "DARNER_PANEL_MEMORY", |v| (v == "0").then_some("0")),
+    ("stats_cpu", "DARNER_PANEL_CPU", |v| (v == "0").then_some("0")),
+    ("stats_specs", "DARNER_PANEL_SPECS", |v| (v == "0").then_some("0")),
+    ("stats_graphs", "DARNER_PANEL_GRAPHS", |v| (v == "0").then_some("0")),
+    ("stats_cost", "DARNER_PANEL_COST", |v| (v == "1").then_some("1")),
     ("dsp_gain", "DARNER_DSP_GAIN", |v| match v {
         "1.5" => Some("1.5"),
         "2" => Some("2"),

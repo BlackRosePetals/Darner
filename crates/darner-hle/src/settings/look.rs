@@ -184,7 +184,23 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             (
                 "look.section.panels",
-                &["+panel_shown", "+perf_overlay", "+panel_scale", "+panel_opacity", "+panel_color"],
+                &[
+                    "+panel_shown",
+                    "+perf_overlay",
+                    "+stats_see",
+                    "+stats_fps",
+                    "+stats_game",
+                    "+stats_picture",
+                    "+stats_gpu",
+                    "+stats_memory",
+                    "+stats_cpu",
+                    "+stats_specs",
+                    "+stats_graphs",
+                    "+stats_cost",
+                    "+panel_scale",
+                    "+panel_opacity",
+                    "+panel_color",
+                ],
             ),
             ("look.section.panel_small", &["+panel_small_detail"]),
         ],
@@ -1429,6 +1445,7 @@ fn view(s: &State) -> View {
                     | "what_limits_fps"
                     | "map_key_speed"
             ) || o.key.starts_with("panel_")
+                || o.key.starts_with("stats_")
                 || super::lighting::live(o.key)
                 || super::lighting::locked(o.key)
                 || (o.key == "ds_haptics" && crate::modules::gameinput::dualsense_haptics_live())
@@ -1747,6 +1764,32 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every key the layout names, with its `+`/`*` mark taken off.
+    fn layout_keys() -> Vec<&'static str> {
+        LAYOUT.iter().flat_map(|(_, sections)| sections.iter()).flat_map(|(_, keys)| keys.iter()).map(|k| k.trim_start_matches(['+', '*'])).collect()
+    }
+
+    /// Nothing falls into "Other": every tested setting of the title is in a
+    /// Darner tab.
+    #[test]
+    fn every_tested_setting_has_a_place_in_the_layout() {
+        let keys = layout_keys();
+        let missing: Vec<&str> = darner_game::settings::SETTINGS
+            .iter()
+            .filter(|o| o.page == Page::Picture && !keys.contains(&o.key))
+            .map(|o| o.key)
+            .collect();
+        assert!(missing.is_empty(), "not in any tab: {missing:?}");
+    }
+
+    /// Every start row (Darner's rows and the base's) is shown in a tab.
+    #[test]
+    fn every_start_row_has_a_place_in_the_layout() {
+        let keys = layout_keys();
+        let missing: Vec<&str> = super::super::extra::STARTS.iter().map(|o| o.key).filter(|k| !keys.contains(k)).collect();
+        assert!(missing.is_empty(), "not in any tab: {missing:?}");
+    }
 
     #[test]
     fn the_mouse_is_scaled_from_the_window_to_the_output() {
