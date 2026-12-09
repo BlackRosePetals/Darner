@@ -11,7 +11,7 @@ Every port PR does three things:
 |---|---|---|---|
 | 1 | Per-phase frame-time stats panel (F3) | panel switches | to do |
 | 2 | Small-card memory guard, #899 adaptive headroom, Series S profile for 8 GB cards | guard and headroom switches | to do |
-| 3 | **ReBAR, full port** (owner, 2026-12-09: "with its current switches and everything") | `DARNER_GPU_UPLOAD`, `DARNER_GPU_UPLOAD_MB`, `DARNER_REBAR_BACK_SKIP`, `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE`, `DARNER_REBAR_POOLS`, `DARNER_REBAR_READ_HIGH`, `DARNER_WC_BAR`, `DARNER_WINDOWS_BAR_MB`, `DARNER_WINDOWS_BAR_PERCENT`, `DARNER_PORTED_USE_POOL`, `DARNER_HW_RT_INPLACE_BARRIERS`, the F1 ReBAR row, and "ReBAR forces the upload relay and owned path off". All keep their `main` defaults. | to do |
+| 3 | **ReBAR, full port** (owner, 2026-12-09: "with its current switches and everything") | `DARNER_GPU_UPLOAD`, `DARNER_GPU_UPLOAD_MB`, `DARNER_REBAR_BACK_SKIP`, `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE`, `DARNER_REBAR_POOLS`, `DARNER_REBAR_READ_HIGH`, `DARNER_WC_BAR`, `DARNER_WINDOWS_BAR_MB`, `DARNER_WINDOWS_BAR_PERCENT`, `DARNER_PORTED_USE_POOL`, `DARNER_HW_RT_INPLACE_BARRIERS`, the F1 ReBAR row, and "ReBAR forces the upload relay and owned path off". All keep their `main` defaults. | stage 1 done (see below) |
 | 4 | Non-RT mode for weaker cards | | to do |
 | 5 | CAS sharpening, DOF off | | to do |
 | later | One-click tester and bench board | tools | to do |
@@ -28,3 +28,24 @@ Already in the new base, so not ported (it carries its own versions):
 A switch that clashes: where a base switch and an earlier Darner switch now have the same `DARNER_*` name but mean different things, the port renames Darner's switch and says so in its PR.
 
 Known issue on the base, to fix early: textures that arrive late cause short freezes, and objects are culled late (cars vanish just before a crash).
+
+## ReBAR port: where each switch stands
+
+Stage 1 is in `base-next`. The base already puts its own buffers in card memory the CPU maps (`GPU_UPLOAD` heaps, or NVAPI CPU-visible memory), all through `Host::card_mapped_buffer_as`, so Darner's switches sit there:
+
+| Switch | State | Default |
+|---|---|---|
+| `DARNER_GPU_UPLOAD` (F1 > Memory > ReBAR) | ported (`barcap.rs`): `0` makes no card memory the CPU maps | off, as Darner ships it (the play defaults' `0`); ON in F1 turns it on |
+| `DARNER_GPU_UPLOAD_MB` | ported: holds that memory to a budget, for testing | unset |
+| `DARNER_WINDOWS_BAR_MB` | ported, with Darner's default table (4096 with a small shared budget or a 16 GB card, 3072 under 24 GB of RAM, else 0) | as Darner |
+| `DARNER_WINDOWS_BAR_PERCENT` | ported (50 to 97, in place of the layer's four fifths) | unset |
+| "ReBAR forces the upload relay and owned path off" | nothing to force: the base has neither path | - |
+| `DARNER_WC_BAR` | stage 2: a title write-combined buffer as one copy in BAR, in the base's two-sided card copies | off in Darner |
+| `DARNER_REBAR_POOLS`, `DARNER_REBAR_READ_HIGH` | stage 3: the title's write-combined pool as a `GPU_UPLOAD` heap at the title's own address (`xmem` hook, address steering, reads through the card) | off in Darner |
+| `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE` | stage 3: need the pools and Darner's card steps (`host/card_steps.rs`), which the base does not have | wait on, fills alone off |
+| `DARNER_REBAR_BACK_SKIP` | stage 3: needs the pools and Darner's texture read-back (`texback.rs`) | on |
+| `DARNER_PORTED_USE_POOL` | with Darner's ported-core path, not in the base | on in Darner's test profile |
+| `DARNER_HW_RT_INPLACE_BARRIERS` | with Darner's in-place hardware RT, not in the base | unset |
+
+Stages 2 and 3 change no default: every switch they bring is off by default in Darner, or only acts with the pools on.
+

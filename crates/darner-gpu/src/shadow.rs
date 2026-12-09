@@ -106,7 +106,7 @@ pub(crate) struct Shadow {
     window: bool,
     /// `buffer` is in the card's memory and `data` maps it there
     /// (write-combined, over the bus): the CPU writes it and must not read
-    /// it ([`WINDOW_MAPPED_MOST`]).
+    /// it ([`window_mapped_most`]).
     mapped: bool,
     /// The memory is the GPU's
     /// ([`Shadow::owned`]). `buffer` is in the card's memory and the only
@@ -344,10 +344,105 @@ fn card_for(size: u64) -> Option<ID3D12Resource> {
 /// and diagnostics.
 ///
 /// A window is mapped while the bytes are under this number and the card
-/// has room by the layer's budget, as for title buffers (`card_for`).
-const WINDOW_MAPPED_MOST: u64 = 4096 << 20;
+/// has room by the layer's budget, as for title buffers (`card_for`):
+/// `DARNER_WINDOWS_BAR_MB` (0 keeps every window in the PC's memory), else
+/// Darner's default ([`window_mapped_default`]).
+fn window_mapped_most() -> u64 {
+    static MOST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *MOST.get_or_init(|| {
+        let video = host().and_then(|host| host.video_memory());
+        let big_card = video.is_some_and(|[budget, ..]| budget >= WINDOW_MAPPED_BIG_CARD);
+        // A small shared budget (under 10 GB) with card memory the CPU maps.
+        let shared_small = video.is_some_and(|[_, _, shared, _]| shared != 0 && shared < 10 << 30)
+            && !crate::barcap::forced_off();
+        let unset = window_mapped_default(shared_small, small_host_ram(), big_card);
+        let mb = std::env::var("DARNER_WINDOWS_BAR_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(unset);
+        tracing::info!(mb, default_mb = unset, "windows in card memory the CPU maps, at most (DARNER_WINDOWS_BAR_MB)");
+        mb << 20
+    })
+}
 
-/// Mapped windows ([`WINDOW_MAPPED_MOST`]): bytes alive, windows made,
+/// The card's own budget from which a host that is neither of the small ones
+/// puts windows in card memory the CPU maps by itself: 16 GB cards (an RTX
+/// 5080 reports 15,209 MB), not 12 or 8 GB ones, whose render targets,
+/// texture floor and card copies arrive after the windows and need the room.
+const WINDOW_MAPPED_BIG_CARD: u64 = 14 << 30;
+
+/// Whether the PC has under 24 GB of RAM.
+fn small_host_ram() -> bool {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    static SMALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SMALL.get_or_init(|| {
+        let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        // SAFETY: a plain query into a struct of its size.
+        (unsafe { GlobalMemoryStatusEx(&mut m) } != 0) && m.ullTotalPhys < 24 << 30
+    })
+}
+
+/// [`window_mapped_most`] in MiB when `DARNER_WINDOWS_BAR_MB` is unset
+/// (Darner's default): 4096 when the shared budget is small and card memory
+/// can be mapped; else 3072 on a small host: Windows lets a card share at
+/// most half the RAM, and the windows filled that on a 16 GB PC (RTX 3060)
+/// about a minute into the world. Else 4096 on a card with a big budget
+/// ([`WINDOW_MAPPED_BIG_CARD`]): on an RTX 5080 16 GB with 32 GB of RAM the
+/// process's shared GPU memory was 1.6-2.4 GB lower in the world and the
+/// card's own 1.9-2.2 GB higher, with the picture unchanged. Other machines
+/// keep them in the PC's memory.
+fn window_mapped_default(shared_small: bool, small_ram: bool, big_card: bool) -> u64 {
+    if shared_small {
+        4096
+    } else if small_ram {
+        3072
+    } else if big_card {
+        4096
+    } else {
+        0
+    }
+}
+
+/// `DARNER_WINDOWS_BAR_PERCENT` (50 to 97), if set: a window is then made in
+/// card memory the CPU maps while the card's use stays under that share of
+/// its budget, in place of the layer's four fifths (`crate::cardmem::may_place`).
+fn window_mapped_percent_explicit() -> Option<u64> {
+    static P: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *P.get_or_init(|| {
+        std::env::var("DARNER_WINDOWS_BAR_PERCENT").ok().and_then(|v| v.trim().parse::<u64>().ok()).map(|p| p.clamp(50, 97))
+    })
+}
+
+/// Whether a window of `size` fits under `pct` of the card's budget.
+fn window_mapped_fits_percent(video: Option<[u64; 4]>, size: u64, pct: u64) -> bool {
+    match video {
+        Some([budget, used, ..]) if budget != 0 => used.saturating_add(size) <= budget / 100 * pct,
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod window_mapped_default_tests {
+    use super::{window_mapped_default, window_mapped_fits_percent};
+
+    #[test]
+    fn big_cards_get_windows_in_card_memory_small_hosts_as_before() {
+        for big_card in [false, true] {
+            assert_eq!(window_mapped_default(true, true, big_card), 4096);
+            assert_eq!(window_mapped_default(true, false, big_card), 4096);
+            assert_eq!(window_mapped_default(false, true, big_card), 3072);
+        }
+        assert_eq!(window_mapped_default(false, false, true), 4096);
+        assert_eq!(window_mapped_default(false, false, false), 0);
+    }
+
+    #[test]
+    fn an_explicit_percent_caps_the_card_use() {
+        const G: u64 = 1 << 30;
+        assert!(window_mapped_fits_percent(Some([8 * G, 6 * G, 0, 0]), G, 90));
+        assert!(!window_mapped_fits_percent(Some([8 * G, 7 * G, 0, 0]), G, 80));
+        assert!(window_mapped_fits_percent(None, G, 50));
+    }
+}
+
+/// Mapped windows ([`window_mapped_most`]): bytes alive, windows made,
 /// windows left in the PC's memory for room, and declarations of shader
 /// writes to them (each makes the CPU read the copy over the bus).
 pub(crate) static MAPPED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
@@ -405,11 +500,18 @@ pub(crate) fn race(kind: usize, what: impl FnOnce() -> String) {
 }
 
 /// A buffer of `size` bytes in the card's memory that the CPU maps, for a
-/// window, if it is to be there ([`WINDOW_MAPPED_MOST`]).
+/// window, if it is to be there ([`window_mapped_most`]).
 fn window_mapped_for(size: u64) -> Option<(ID3D12Resource, *mut u8)> {
+    let most = window_mapped_most();
+    if most == 0 {
+        return None;
+    }
     let host = host()?;
-    let room = crate::cardmem::may_place(size);
-    if !room || MAPPED[0].fetch_add(size, Ordering::Relaxed) + size > WINDOW_MAPPED_MOST {
+    let room = match window_mapped_percent_explicit() {
+        Some(pct) => window_mapped_fits_percent(host.video_memory(), size, pct),
+        None => crate::cardmem::may_place(size),
+    };
+    if !room || MAPPED[0].fetch_add(size, Ordering::Relaxed) + size > most {
         if room {
             MAPPED[0].fetch_sub(size, Ordering::Relaxed);
         }
@@ -2304,7 +2406,7 @@ impl Shadow {
     /// copy would write over them).
     ///
     /// Five runs: these ranges were declared with `writing`, and in
-    /// windows mapped in the card's memory ([`WINDOW_MAPPED_MOST`]) its
+    /// windows mapped in the card's memory ([`window_mapped_most`]) its
     /// snapshot read them over the bus, write-combined:
     /// under 1 MB a frame took the snapshots from 2.3 ms (a run that had no
     /// such ranges) to 26-120 ms, 62% of the submitting thread (a run's
@@ -4915,7 +5017,7 @@ fn loose(address: u64, end: u64, unsized_ask: bool) -> Option<Arc<Shadow>> {
             );
         }
     }
-    // Mapped in the card's memory, with room (`WINDOW_MAPPED_MOST`).
+    // Mapped in the card's memory, with room (`window_mapped_most`).
     let mapped = window_mapped_for(len);
     let is_mapped = mapped.is_some();
     let (buffer, data) = match mapped {

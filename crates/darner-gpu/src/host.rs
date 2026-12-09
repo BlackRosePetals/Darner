@@ -18026,6 +18026,12 @@ impl Host {
         }
         static KIND: OnceLock<Option<Kind>> = OnceLock::new();
         let kind = (*KIND.get_or_init(|| {
+            // ReBAR off (F1, `DARNER_GPU_UPLOAD=0`): as on a PC without it.
+            if crate::barcap::forced_off() {
+                tracing::info!(supported = false, "card memory the CPU maps: taken away (ReBAR off, DARNER_GPU_UPLOAD=0)");
+                crate::nvapi::note_status("off (ReBAR off in F1, DARNER_GPU_UPLOAD=0)");
+                return None;
+            }
             let mut options = D3D12_FEATURE_DATA_D3D12_OPTIONS16::default();
             // SAFETY: a plain query into a struct of its size.
             let asked = unsafe {
@@ -18068,6 +18074,11 @@ impl Host {
                 None
             }
         }))?;
+        // `DARNER_GPU_UPLOAD_MB`: held to a budget, for testing (`crate::barcap`).
+        let held = crate::barcap::committed(size);
+        if !crate::barcap::take(held) {
+            return None;
+        }
         let reported_heap = D3D12_HEAP_PROPERTIES { Type: D3D12_HEAP_TYPE_GPU_UPLOAD, ..Default::default() };
         let desc = D3D12_RESOURCE_DESC {
             Dimension: D3D12_RESOURCE_DIMENSION_BUFFER,
@@ -18135,10 +18146,12 @@ impl Host {
                         crate::residency::set_resource(&self.device, b, crate::residency::Priority::Elevated);
                     }
                     note_buffer("mapped in the card's memory", b, size);
+                    crate::barcap::hang(b, held);
                 })?,
                 data.cast(),
             )),
             Err(e) => {
+                crate::barcap::give_back(held);
                 tracing::warn!(error = %e, size, "host buffers: no buffer in the card's memory that the CPU maps");
                 None
             }

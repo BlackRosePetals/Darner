@@ -88,7 +88,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     ("look.tab.lighting", &[("look.section.image", &["gamma", "exposure"])]),
     (
         "look.tab.memory",
-        &[("look.section.memory", &["+stream_budget", "+card_budget", "*heap", "nvapi_cvv"])],
+        &[("look.section.memory", &["+stream_budget", "+card_budget", "*heap", "+rebar", "nvapi_cvv"])],
     ),
     (
         "look.tab.frames",

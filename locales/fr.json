@@ -177,6 +177,8 @@
         "look.start.perf_overlay.label": "Panneau de performances au démarrage (F9)",
         "look.start.prompts.about": "Les boutons affichés : selon la manette branchée (auto), Xbox, PlayStation ou touches du clavier.",
         "look.start.prompts.label": "Icônes des boutons",
+        "look.start.rebar.about": "Mémoire de la carte où le processeur écrit directement (Resizable BAR). Désactivé par défaut ; nécessite ReBAR dans le BIOS. Pris en compte au prochain démarrage.",
+        "look.start.rebar.label": "ReBAR",
         "look.start.sensitivity.about": "Rotation de la caméra par mouvement de souris (1 par défaut).",
         "look.start.sensitivity.label": "Sensibilité de la souris",
         "look.start.skip_intro.about": "Passe les vidéos jouées une fois (logos, intros), ou toutes les vidéos, y compris celles du menu.",

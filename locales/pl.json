@@ -173,6 +173,8 @@
         "look.start.perf_overlay.label": "Panel wydajności przy starcie (F9)",
         "look.start.prompts.about": "Jakie przyciski pokazuje gra: zależnie od podłączonego kontrolera (auto), Xbox, PlayStation lub klawisze klawiatury.",
         "look.start.prompts.label": "Ikony przycisków",
+        "look.start.rebar.about": "Pamięć karty, do której procesor pisze bezpośrednio (Resizable BAR). Domyślnie wyłączone; wymaga ReBAR w BIOS. Działa od następnego uruchomienia.",
+        "look.start.rebar.label": "ReBAR",
         "look.start.sensitivity.about": "Jak bardzo obraca się kamera przy ruchu myszy (1 to wartość domyślna warstwy).",
         "look.start.sensitivity.label": "Czułość myszy",
         "look.start.skip_intro.about": "Pomija filmy odtwarzane raz (loga, intro) albo wszystkie filmy, także te w menu.",

@@ -171,6 +171,8 @@
     "look.start.perf_overlay.label": "Оверлей FPS при старте (F9)",
     "look.start.prompts.about": "Какие иконки кнопок показывать в игре: авто по геймпаду, Xbox, PlayStation или клавиши клавиатуры.",
     "look.start.prompts.label": "Иконки кнопок",
+    "look.start.rebar.about": "Память видеокарты, в которую процессор пишет напрямую (Resizable BAR). По умолчанию выключено; нужен ReBAR в BIOS. Действует со следующего запуска.",
+    "look.start.rebar.label": "ReBAR",
     "look.start.sensitivity.about": "Скорость поворота камеры от движения мыши (1 — значение по умолчанию).",
     "look.start.sensitivity.label": "Чувствительность мыши",
     "look.start.skip_intro.about": "Пропускает видео, которые играют один раз (логотипы, заставки), или все видео, включая видео меню.",

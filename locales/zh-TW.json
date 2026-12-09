@@ -176,6 +176,8 @@
         "look.start.perf_overlay.label": "啟動時的效能面板 (F9)",
         "look.start.prompts.about": "遊戲顯示的按鈕：依連接的手把（自動）、Xbox、PlayStation 或鍵盤按鍵。",
         "look.start.prompts.label": "按鈕圖示",
+        "look.start.rebar.about": "處理器直接寫入的顯示卡記憶體（Resizable BAR）。預設關閉；需要在 BIOS 中開啟 ReBAR。下次啟動時生效。",
+        "look.start.rebar.label": "ReBAR",
         "look.start.sensitivity.about": "滑鼠移動時鏡頭轉動的幅度（預設 1）。",
         "look.start.sensitivity.label": "滑鼠靈敏度",
         "look.start.skip_intro.about": "跳過只播放一次的影片（標誌、片頭），或包括選單影片在內的所有影片。",

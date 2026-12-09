@@ -173,6 +173,8 @@
         "look.start.perf_overlay.label": "Painel de desempenho ao iniciar (F9)",
         "look.start.prompts.about": "Quais botões o jogo mostra: conforme o controle conectado (automático), Xbox, PlayStation ou teclas do teclado.",
         "look.start.prompts.label": "Ícones de botões",
+        "look.start.rebar.about": "Memória da placa em que o processador escreve diretamente (Resizable BAR). Desligado por padrão; requer ReBAR na BIOS. Vale a partir do próximo início.",
+        "look.start.rebar.label": "ReBAR",
         "look.start.sensitivity.about": "Quanto a câmera gira com o movimento do mouse (1 é o padrão da camada).",
         "look.start.sensitivity.label": "Sensibilidade do mouse",
         "look.start.skip_intro.about": "Pula os vídeos que tocam uma vez (logos, intros) ou todos, inclusive os do menu.",

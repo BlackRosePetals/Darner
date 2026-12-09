@@ -177,6 +177,8 @@
         "look.start.perf_overlay.label": "Leistungsanzeige beim Start (F9)",
         "look.start.prompts.about": "Welche Tasten das Spiel zeigt: nach angeschlossenem Controller (auto), Xbox, PlayStation oder Tastatur.",
         "look.start.prompts.label": "Tastensymbole",
+        "look.start.rebar.about": "Grafikspeicher, in den der Prozessor direkt schreibt (Resizable BAR). Standardmäßig aus; braucht ReBAR im BIOS. Wirkt beim nächsten Start.",
+        "look.start.rebar.label": "ReBAR",
         "look.start.sensitivity.about": "Wie weit sich die Kamera pro Mausbewegung dreht (1 ist Standard).",
         "look.start.sensitivity.label": "Mausempfindlichkeit",
         "look.start.skip_intro.about": "Überspringt einmalige Videos (Logos, Intros) oder alle Videos, auch die im Menü.",

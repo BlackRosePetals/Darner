@@ -179,6 +179,9 @@ pub(super) const STARTS: &[Start] = &[
         first: Some("DARNER_DLSS_PRESET"),
     },
     Start { key: "hdr", store: Store::Menu, values: OFF_ON, first: Some("DARNER_HDR") },
+    // ReBAR: card memory the CPU writes straight into (`GPU_UPLOAD` heaps or
+    // NVAPI CPU-visible memory). Off by default, as Darner ships it.
+    Start { key: "rebar", store: Store::Menu, values: OFF_ON, first: Some("DARNER_GPU_UPLOAD") },
     Start {
         key: "skip_intro",
         store: Store::Menu,

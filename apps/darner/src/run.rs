@@ -866,6 +866,21 @@ mod prompt_style_tests {
     }
 }
 
+/// Whether F1's ReBAR row, saved as `saved` (none: never chosen), keeps
+/// ReBAR off: anything but `1`, as Darner ships it.
+fn rebar_off(saved: Option<&str>) -> bool {
+    saved.map(str::trim) != Some("1")
+}
+
+#[cfg(test)]
+#[test]
+fn rebar_is_off_until_the_player_turns_it_on() {
+    assert!(rebar_off(None));
+    assert!(rebar_off(Some("0")));
+    assert!(!rebar_off(Some("1")));
+    assert!(!rebar_off(Some(" 1 ")));
+}
+
 /// The start options chosen in the settings menu (its own file beside the
 /// title's settings file, `darner_hle::settings`): each variable the
 /// environment does not set is set from it, each budget the command line
@@ -1009,6 +1024,14 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
             darner_hle::settings::set_by_menu(var);
             println!("settings       menu: {var}={to}");
         }
+    }
+    // F1 ReBAR (Darner's default: off until the player turns it on). Off, the
+    // layer makes no card memory the CPU maps (`DARNER_GPU_UPLOAD=0`).
+    if std::env::var_os("DARNER_GPU_UPLOAD").is_none() && rebar_off(value("rebar").as_deref()) {
+        // SAFETY: at the start, before any thread of ours reads the environment.
+        unsafe { std::env::set_var("DARNER_GPU_UPLOAD", "0") };
+        darner_hle::settings::set_by_menu("DARNER_GPU_UPLOAD");
+        println!("settings       menu: DARNER_GPU_UPLOAD=0 (ReBAR off; on in F1 > Memory)");
     }
     let budget = |key: &str| value(key).and_then(|v| crate::parse_budget_mb(&v).ok());
     (stream.or_else(|| budget("stream_budget")), card.or_else(|| budget("card_budget")))

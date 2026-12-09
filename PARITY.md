@@ -38,6 +38,7 @@ Rows added from Darner because their code is in the base:
 - Dark title bar
 - Invert map drag
 - PlayStation pads
+- ReBAR (Memory; off by default, as Darner ships it)
 
 The rows below drive code the base does not have yet. Each one comes with its feature's port (see CARRY.md) and is not shown until then, so the menu has no rows that do nothing.
 
@@ -46,7 +47,7 @@ The rows below drive code the base does not have yet. Each one comes with its fe
 | Picture | Resolution per console and picture size, aspect ratio, GPU choice, sharpener (NIS/CAS), texture LOD bias, ray tracing mode, RT build / hit triangles / compaction |
 | Screen effects | Vignette, aim and speed vignette, dark screen edges, screen overlay, lens flare, depth of field, weather |
 | Lighting | Light estimate, gray shadow lift, neutral probe light, reflection estimate, fog cap, water light, heap defrag and heat haze, distant RT shadows, repainted textures, foliage speck fix, mirror light |
-| Memory | Card reads game memory, soft views, texture no wait, skip big copy-backs, **ReBAR memory** (full ReBAR port), RAM trim, free idle pipelines, texture pass budget, keep audio in RAM |
+| Memory | Card reads game memory, soft views, texture no wait, skip big copy-backs, ReBAR's test switches beyond the row (see CARRY.md; the ReBAR row itself is in, under Memory), RAM trim, free idle pipelines, texture pass budget, keep audio in RAM |
 | Frame generation | FSR 4 INT8 model, frame gen paused in movies, force 3x on RTX 40 |
 | Display and info | What limits FPS (F2 advisor), FPS at the top, FPS and stats position, tearing, frame pacing, keep screen on, idle power saver, skip start screen, world speaker volume |
 | Stats panel | Darner's panel parts (console and build, resolution, RAM and CPU, PC specs, graphs, cost); the per-phase bar is in (F3, "Phases per frame"), measured on the base's own submit stages |
