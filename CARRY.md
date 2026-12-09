@@ -40,7 +40,7 @@ Stage 1 is in `base-next`. The base already puts its own buffers in card memory 
 | `DARNER_WINDOWS_BAR_MB` | ported, with Darner's default table (4096 with a small shared budget or a 16 GB card, 3072 under 24 GB of RAM, else 0) | as Darner |
 | `DARNER_WINDOWS_BAR_PERCENT` | ported (50 to 97, in place of the layer's four fifths) | unset |
 | "ReBAR forces the upload relay and owned path off" | nothing to force: the base has neither path | - |
-| `DARNER_WC_BAR` | stage 2: a title write-combined buffer as one copy in BAR, in the base's two-sided card copies | off in Darner |
+| `DARNER_WC_BAR` | ported (stage 2): a buffer in the title's write-combined heap gets one copy in card memory the CPU maps, shaders' writes stay there; modes 1, 2 and 3/smart as in Darner, the cutoff Darner's `DARNER_WC_NO_BACK` one as its launcher sets it (1 MiB) | off, as in Darner |
 | `DARNER_REBAR_POOLS`, `DARNER_REBAR_READ_HIGH` | stage 3: the title's write-combined pool as a `GPU_UPLOAD` heap at the title's own address (`xmem` hook, address steering, reads through the card) | off in Darner |
 | `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE` | stage 3: need the pools and Darner's card steps (`host/card_steps.rs`), which the base does not have | wait on, fills alone off |
 | `DARNER_REBAR_BACK_SKIP` | stage 3: needs the pools and Darner's texture read-back (`texback.rs`) | on |

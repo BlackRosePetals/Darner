@@ -1586,8 +1586,12 @@ impl Drop for Shadow {
         LIVE[0].fetch_sub(1, Ordering::Relaxed);
         LIVE[1].fetch_sub(self.len, Ordering::Relaxed);
         let window = self.window;
-        if self.mapped {
+        if self.mapped && window {
             MAPPED[0].fetch_sub(self.len, Ordering::Relaxed);
+        } else if self.mapped {
+            // A write-combined buffer's (`wc_bar`), counted with card copies.
+            CARD_BYTES[0].fetch_sub(self.len.next_multiple_of(1 << 16), Ordering::Relaxed);
+            WC_BAR[1].fetch_sub(1, Ordering::Relaxed);
         }
         if self.uploaded.is_some() {
             UPLOADED_LIVE[0].fetch_sub(1, Ordering::Relaxed);
@@ -2435,6 +2439,14 @@ impl Shadow {
     /// frame).
     pub(crate) fn writing(&self, address: usize, len: usize) {
         if self.owned {
+            return;
+        }
+        // A write-combined buffer's single copy in card memory the CPU maps
+        // (`DARNER_WC_BAR`): what shaders write stays there, with no
+        // snapshot, compare or copy-back, as for memory the GPU owns
+        // ([`wc_bar`]).
+        if self.mapped && !self.window {
+            WC_BAR[2].fetch_add(len as u64, Ordering::Relaxed);
             return;
         }
         if self.mapped {
@@ -3518,6 +3530,9 @@ struct Entry {
     /// the class its copy is [`Shadow::uploaded_copy`], made at its first
     /// use; once it has left the class, a mirrored copy.
     object: Option<Arc<crate::bufobj::Object>>,
+    /// Shaders may write it (the resource allows unordered access), for
+    /// `DARNER_WC_BAR=3` ([`wc_bar`]).
+    allow_uav: bool,
 }
 
 /// Title buffers by (start address, resource), with their copy once made.
@@ -3682,9 +3697,9 @@ pub(crate) enum Registered {
 /// creation of a buffer object of `crate::bufobj` this registration is the
 /// object's, and other title buffers still registered over its bytes are
 /// let go the same way.
-pub(crate) fn register(resource: usize, start: u64, len: u64) {
+pub(crate) fn register(resource: usize, start: u64, len: u64, allow_uav: bool) {
     let class = crate::wcheap::registering(start as usize, len as usize);
-    insert(resource, start, len, class);
+    insert(resource, start, len, class, allow_uav);
 }
 
 /// The buffer object `object` (`crate::bufobj`), which no resource of the
@@ -3692,7 +3707,7 @@ pub(crate) fn register(resource: usize, start: u64, len: u64) {
 /// count x stride, under no resource (key 0).
 pub(crate) fn register_object(object: Arc<crate::bufobj::Object>) {
     let (start, len) = (object.start as u64, object.len as u64);
-    insert(0, start, len, Registered::Uploaded(object));
+    insert(0, start, len, Registered::Uploaded(object), false);
 }
 
 /// Whether a registered title buffer shares a byte with `[start, start +
@@ -3702,7 +3717,7 @@ pub(crate) fn meets_registered(start: usize, len: usize) -> bool {
     buffers().range(..(end, 0)).rev().take(256).any(|(_, e)| e.end > start)
 }
 
-fn insert(resource: usize, start: u64, len: u64, class: Registered) {
+fn insert(resource: usize, start: u64, len: u64, class: Registered, allow_uav: bool) {
     let end = start + len;
     let take = match class {
         Registered::Taken(data) => Some(data),
@@ -3752,7 +3767,7 @@ fn insert(resource: usize, start: u64, len: u64, class: Registered) {
             Registered::Taken(data) => (true, data, None),
             Registered::Uploaded(object) => (false, false, Some(object)),
         };
-        if let Some(old) = map.insert((start, resource), Entry { end, shadow: None, taken, upload, object }) {
+        if let Some(old) = map.insert((start, resource), Entry { end, shadow: None, taken, upload, object, allow_uav }) {
             told = told.max(old.end);
         }
         // The buffer answers for its range from now on (and the one it
@@ -4539,6 +4554,10 @@ enum Plan {
     /// fed heap's copy, which the heap's title buffer `[.0, .1)` is made
     /// and filled as if it is not yet ([`fed_for`]).
     Fed(u64, u64),
+    /// A buffer in the title's write-combined heap with `DARNER_WC_BAR`:
+    /// one copy in card memory the CPU maps ([`wc_bar_copy`]), else as
+    /// [`Plan::Mirrored`].
+    WcBar,
     /// Any other title memory: a copy of its own ([`mirrored`]).
     Mirrored,
 }
@@ -4657,6 +4676,7 @@ fn lookup(address: u64, len: u64, end: u64) -> Option<Arc<Shadow>> {
                     let (from, to) = heap.unwrap_or((key.0, key.0 + bytes));
                     Plan::Fed(from, to)
                 }
+                _ if wc_bar(bytes, entry.allow_uav) && crate::regions::in_wc_heap(key.0 as usize, bytes as usize) => Plan::WcBar,
                 _ => Plan::Mirrored,
             };
             (key, Seen::of(entry), plan)
@@ -4668,6 +4688,10 @@ fn lookup(address: u64, len: u64, end: u64) -> Option<Arc<Shadow>> {
             Plan::Owned => Arc::new(Shadow::owned_copy(key.0, bytes, false)?),
             Plan::Fed(from, to) => match fed_for(key.0, bytes, from, to) {
                 Some(fed) => fed,
+                None => Arc::new(mirrored(key.0, bytes)?),
+            },
+            Plan::WcBar => match wc_bar_copy(key.0, bytes) {
+                Some(copy) => Arc::new(copy),
                 None => Arc::new(mirrored(key.0, bytes)?),
             },
             Plan::Mirrored => Arc::new(mirrored(key.0, bytes)?),
@@ -4799,6 +4823,122 @@ fn fed_for(start: u64, len: u64, from: u64, to: u64) -> Option<Arc<Shadow>> {
     drop(making);
     drop(fed);
     filled
+}
+
+/// `DARNER_WC_BAR` (Darner's ReBAR stage 2; off by default): whether a title
+/// buffer in the title's write-combined heap gets one copy, in card memory
+/// the CPU maps (`GPU_UPLOAD`: a resizable BAR), in place of a copy in the
+/// PC's memory (with its card side for a big one).
+///
+/// Refreshes write title memory into the mapping through the bus; shaders
+/// read and write the card's memory; there is no CPU's side, nothing sent,
+/// no hashes and no compare, and what shaders write stays there
+/// ([`Shadow::writing`]): the CPU reading the mapping would cross the bus a
+/// few bytes at a time. A refresh writes whole pages, so a page the title
+/// writes takes back what shaders wrote in it.
+///
+/// - `1`: buffers of the cutoff or more ([`wc_bar_cutoff`]).
+/// - `2`: every such buffer.
+/// - `3` / `smart`: buffers shaders may not write, whatever their size, and
+///   the others from the cutoff on, so that small ones shaders write keep
+///   their copy-back.
+///
+/// Made only while the card has room by the layer's budget
+/// (`crate::cardmem::may_place`), within the card copies' bytes
+/// ([`CARD_MOST`]); else the copy is made as before.
+fn wc_bar_mode() -> Option<&'static str> {
+    static MODE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    MODE.get_or_init(|| {
+        let mode = std::env::var("DARNER_WC_BAR").ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty() && v != "0");
+        if let Some(mode) = &mode {
+            tracing::info!(mode, cutoff = ?wc_bar_cutoff(), "write-combined buffers' copies in card memory the CPU maps (DARNER_WC_BAR)");
+        }
+        mode
+    })
+    .as_deref()
+}
+
+/// The size from which `DARNER_WC_BAR` 1 and 3 place a buffer that shaders
+/// may write: Darner's `DARNER_WC_NO_BACK` cutoff, as Darner's launcher sets
+/// it (on, `DARNER_WC_NO_BACK_MIN_KB=1024`); `DARNER_WC_NO_BACK=0` gives
+/// none, `DARNER_WC_NO_BACK_MIN_BYTES` or `_MIN_KB` another size.
+fn wc_bar_cutoff() -> Option<u64> {
+    static CUTOFF: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *CUTOFF.get_or_init(|| {
+        let var = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<u64>().ok());
+        if std::env::var("DARNER_WC_NO_BACK").is_ok_and(|v| v.trim() == "0") {
+            return None;
+        }
+        Some(var("DARNER_WC_NO_BACK_MIN_BYTES").unwrap_or_else(|| var("DARNER_WC_NO_BACK_MIN_KB").unwrap_or(1024) * 1024))
+    })
+}
+
+fn wc_bar(len: u64, allow_uav: bool) -> bool {
+    wc_bar_mode().is_some() && wc_bar_allowed(wc_bar_mode(), wc_bar_cutoff(), len, allow_uav)
+}
+
+fn wc_bar_allowed(mode: Option<&str>, cutoff: Option<u64>, len: u64, allow_uav: bool) -> bool {
+    match mode {
+        Some("1") => cutoff.is_some_and(|min| len >= min),
+        Some("2") => true,
+        Some("3") | Some("smart") => !allow_uav || cutoff.is_some_and(|min| len >= min),
+        _ => false,
+    }
+}
+
+/// `DARNER_WC_BAR`'s copies: made, alive, and bytes shaders were declared
+/// to write in them that stayed on the card (since the start).
+pub(crate) static WC_BAR: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+/// The single copy of the write-combined title buffer `[start, start +
+/// len)` in card memory the CPU maps ([`wc_bar`]), if there is room and
+/// such memory.
+fn wc_bar_copy(start: u64, len: u64) -> Option<Shadow> {
+    let size = len.next_multiple_of(1 << 16);
+    if size >= 1 << 30 {
+        return None;
+    }
+    let host = host()?;
+    if !crate::cardmem::may_place(size) {
+        return None;
+    }
+    if CARD_BYTES[0].fetch_add(size, Ordering::Relaxed) + size > CARD_MOST {
+        CARD_BYTES[0].fetch_sub(size, Ordering::Relaxed);
+        return None;
+    }
+    let Some((buffer, data)) = host.card_mapped_buffer_as(crate::hostmem::Pool::Copies, size, true) else {
+        CARD_BYTES[0].fetch_sub(size, Ordering::Relaxed);
+        return None;
+    };
+    crate::host::name(&buffer, || format!("title buffer {start:#x}+{len:#x} mapped on the card"));
+    tracing::debug!(start = format_args!("{start:#x}"), len, "host copy: a write-combined buffer's is in card memory the CPU maps");
+    // SAFETY: a live buffer.
+    let gpu = unsafe { buffer.GetGPUVirtualAddress() };
+    let mut shadow = Shadow::new(buffer, data, gpu, start, len);
+    shadow.mapped = true;
+    WC_BAR[0].fetch_add(1, Ordering::Relaxed);
+    WC_BAR[1].fetch_add(1, Ordering::Relaxed);
+    Some(shadow)
+}
+
+#[cfg(test)]
+mod wc_bar_tests {
+    use super::wc_bar_allowed;
+
+    #[test]
+    fn each_mode_places_what_darner_placed() {
+        let min = 1 << 20;
+        assert!(!wc_bar_allowed(None, Some(min), min, true));
+        assert!(!wc_bar_allowed(Some("1"), None, min, true));
+        assert!(!wc_bar_allowed(Some("1"), Some(min), min - 1, true));
+        assert!(wc_bar_allowed(Some("1"), Some(min), min, true));
+        assert!(wc_bar_allowed(Some("1"), Some(0), 4, true));
+        assert!(wc_bar_allowed(Some("2"), None, 4, true));
+        assert!(wc_bar_allowed(Some("3"), Some(min), 4, false));
+        assert!(!wc_bar_allowed(Some("3"), Some(min), 4, true));
+        assert!(wc_bar_allowed(Some("smart"), Some(min), min, true));
+        assert!(wc_bar_allowed(Some("smart"), None, 4, false));
+    }
 }
 
 /// A mirrored copy of the title buffer `[start, start + len)`: a buffer in
