@@ -147,6 +147,10 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `DARNER_*`
 | `DARNER_AUDIO_HEAP_LOCK` | `0`, `1` | off | Darner's name for `DARNER_AUDIO_LOCK` (either turns it on). F1 > Memory > Keep audio in RAM. |
 | `DARNER_TEXTURE_QUALITY` | `full`, `high`, `medium`, `half`, `low` | `full` | Darner's texture quality, as the base's texture detail (`DARNER_TEXTURE_DETAIL`, which goes first): `full` 0 levels down, `high`/`medium`/`half` 1, `low` 2. F1 > Memory > Texture quality. |
 | `DARNER_INPLACE_VIEW`, `DARNER_SOFT_VIEWS`, `DARNER_TEXSPK_PASS_MS` | | | Darner's; not read in this build (their F1 rows are shown dimmed, PARITY.md says why). |
+| `DARNER_COMMIT_FLOOR_MB` | `<MB>`, `0` off | `4096` | The compile memory guard's hard floor: a driver shader compile (which runs inside the process and can take gigabytes; out of memory, the driver ends the process) does not start while it, with the compiles already running, would leave less than this much commit (what Windows can still promise, counting what the page files may still grow by). The compile is put off: its pipeline's draws are dropped and it is made again a second later, never refused for good. Logged as `memory guard: a compile is put off`; the bench record's `compile_put_off` counts them. |
+| `DARNER_MEMORY_FLOOR_MB` | `<MB>`, `0` off | `1024` | The guard's soft floor of free physical memory: under it driver compiles start one at a time; none is put off for this alone. |
+| `DARNER_COMPILE_MEMORY` | `0`, `1` | on | `0` leaves out the guard's admission (driver compiles are still measured and logged, `compile memory:` lines). |
+| `DARNER_COMMIT_GROWTH` | `0`, `1` | on | Whether the guard counts what the page files may still grow by (from their registry settings and their drives' free space) as commit left. `0`: the commit limit of the moment alone, which keeps a system-managed page file at the floor while there is room. |
 
 ### Audio
 | Variable | Values | Default | Description |

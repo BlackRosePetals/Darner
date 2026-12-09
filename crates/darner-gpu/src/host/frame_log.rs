@@ -24,9 +24,9 @@
 //! host texture copies' made / let go / remade counts and sizes, the
 //! levels on demand, the texture room test and its line, the live host
 //! copies' and staging sizes, the PC-memory pressure flags, the idle
-//! let-go, the list translators' processor time, `compile_put_off` (no
-//! compile guard), `ab_phase` (no `DARNER_AB`), the `make_*` columns (no
-//! `DARNER_MAKE_STALLS`) and the `stage_*` columns (no
+//! let-go, the list translators' processor time, `ab_phase` (no
+//! `DARNER_AB`), the `make_*` columns (no `DARNER_MAKE_STALLS`) and the
+//! `stage_*` columns (no
 //! `DARNER_STREAM_STAGES`). The reserved phase-2 columns stay empty, as in
 //! every build. The card's memory readings are refreshed by the row itself
 //! when the last reading is older than [`VRAM_REFRESH_MS`].
@@ -135,7 +135,6 @@ pub(super) const ZERO_HERE: &[C] = &[
     C::CardSyncMs,
     C::CardCheckMs,
     C::CardReadUptoPresent,
-    C::CompilePutOff,
     C::TexPassMs,
     C::TexPasses,
     C::TexCensusPace,
@@ -179,8 +178,9 @@ pub(super) const ZERO_HERE: &[C] = &[
     C::CopytableLockWaitMs,
 ];
 
-/// The process's memory in bytes: working set, private commit.
-fn process_memory() -> (u64, u64) {
+/// The process's memory in bytes: working set, private commit (also the
+/// compile memory guard's, `crate::compilemem`).
+pub(crate) fn process_memory() -> (u64, u64) {
     use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
     let mut c = PROCESS_MEMORY_COUNTERS { cb: size_of::<PROCESS_MEMORY_COUNTERS>() as u32, ..Default::default() };
@@ -259,6 +259,7 @@ fn sample(bench: &Bench, host_row: u64, present: u64) -> Row {
     r.set(C::PipeMadeMs, made_us);
     r.set(C::PipeLoaded, loaded);
     r.set(C::PipeLoadedMs, loaded_us);
+    r.set(C::CompilePutOff, crate::memguard::refused_all());
     crate::bench::PIPELINE_WAITS.set_totals(&mut r);
     let (hits, misses) = crate::shader_cache::counts();
     r.set(C::ShaderHits, hits);

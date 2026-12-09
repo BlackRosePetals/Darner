@@ -9,13 +9,20 @@ use std::sync::{Mutex, OnceLock};
 /// The PC's memory in bytes: physical free and in all, and what is left to
 /// commit before the system's limit.
 pub(crate) fn pc_memory() -> (u64, u64, u64) {
+    let m = memory_status().unwrap_or_default();
+    (m.ullAvailPhys, m.ullTotalPhys, m.ullAvailPageFile)
+}
+
+/// The system's memory figures (`GlobalMemoryStatusEx`); `None` when it
+/// could not be asked. [`pc_memory`] and the compile memory guard
+/// (`crate::memguard`) read them here.
+pub(crate) fn memory_status() -> Option<windows_sys::Win32::System::SystemInformation::MEMORYSTATUSEX> {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     // SAFETY: plain data the call fills in.
     let mut m: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
     m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
     // SAFETY: a sized structure.
-    unsafe { GlobalMemoryStatusEx(&mut m) };
-    (m.ullAvailPhys, m.ullTotalPhys, m.ullAvailPageFile)
+    (unsafe { GlobalMemoryStatusEx(&mut m) } != 0).then_some(m)
 }
 
 /// What is read once.
