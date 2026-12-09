@@ -315,6 +315,14 @@ pub fn answers() -> bool {
     wanted() && NOT_USED.get().is_none() && upscaler_of(taken()) != OWN
 }
 
+/// Whether DLSS, FSR or DittoSR is to answer the title's upscaler as things
+/// stand at the start, without telling the title anything (unlike
+/// [`answers`], nothing is taken): for the start's choice of the title's own
+/// scene size (`apps/darner` `native_1440p`). After the upscalers' prepare.
+pub fn layer_upscaler_chosen() -> bool {
+    wanted() && NOT_USED.get().is_none() && asked_upscaler() != OWN
+}
+
 /// The render size on the path DLSS or FSR answers for an output of `width` x
 /// `height`: each side the scale taken of the output's, to the nearest
 /// line of the title's grid ([`GRID`]) that is not past the output's.
