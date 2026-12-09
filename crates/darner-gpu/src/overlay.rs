@@ -15,6 +15,7 @@
 //! on the recording threads.
 
 mod dfont;
+pub mod dmenu;
 mod dstats;
 mod font;
 pub mod perf;

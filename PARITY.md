@@ -18,7 +18,7 @@ Each check is ticked only with a run that shows it: the build, the save, the car
 
 ## F1 menu: Darner rows not in `base-next` yet
 
-The F1 menu now opens with F1 (F10 still works). Its tabs are in Darner's order:
+The F1 menu now opens with F1 (F10 still works) and is drawn as Darner draws it (`overlay/dmenu.rs`, from Darner's `host/menu.rs`): its box, tabs with Q and E, rows with switches and `< value >` with their place, the description with the values, the note and the build at the foot. The keys stay the base's (Space resets the row, F resets all). Left out: the mouse on the menu and the action buttons. Its tabs are in Darner's order:
 - Picture
 - Screen effects
 - Lighting
@@ -50,7 +50,7 @@ The rows below drive code the base does not have yet. Each one comes with its fe
 | Memory | Card reads game memory, soft views, texture no wait, skip big copy-backs, ReBAR's test switches beyond the row (see CARRY.md; the ReBAR row itself is in, under Memory), RAM trim, free idle pipelines, texture pass budget, keep audio in RAM |
 | Frame generation | FSR 4 INT8 model, frame gen paused in movies, force 3x on RTX 40 |
 | Display and info | What limits FPS (F2 advisor), FPS at the top, FPS and stats position, tearing, frame pacing, keep screen on, idle power saver, skip start screen, world speaker volume |
-| Stats panel | none: Darner's own panel (its look, `overlay/dfont.rs` + `overlay/dstats.rs`, from Darner's `host/font.rs` and `host/panel.rs`) with every part (FPS, console and build, picture, GPU, memory, CPU, PC specs, history graphs, cost), the frame bar with a line for each of its parts, and the card's memory bar by the base's pools. Left out: the mouse on a bar part (every part has its own line instead), the start notice and the advisor (F2). The F1 menu keeps the base's look until its port (next milestone) |
+| Stats panel | none: Darner's own panel (its look, `overlay/dfont.rs` + `overlay/dstats.rs`, from Darner's `host/font.rs` and `host/panel.rs`) with every part (FPS, console and build, picture, GPU, memory, CPU, PC specs, history graphs, cost), the frame bar with a line for each of its parts, and the card's memory bar by the base's pools. Left out: the mouse on a bar part (every part has its own line instead), the start notice and the advisor (F2). |
 | Controls | Mouse capture, MNK switch, map key speed, English keyboard, direct mouse aim, other controllers (SDL), Stadia controller |
 | Tools | Precompile workers, Darner and shader cache folders, preload shaders, clear shader cache, reset, export and import game saves, auto-detect again, zip logs |
 | Advanced (for tests) | Early depth test, relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, card compares from, constants heap in place, thin lists, join parts, async submit, recording threads, narrow bake waits, rain fog fix, record set guard, step over game checks |
