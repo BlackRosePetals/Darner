@@ -230,6 +230,34 @@ pub(super) const STARTS: &[Start] = &[
     // Darner's PRECOMPILE WORKERS (Tools): the workers of the next shader preload
     // (`darner preload`, `DARNER_PRELOAD_JOBS`); auto is each step's own default.
     Start { key: "preload_workers", store: Store::Menu, values: PRELOAD_WORKERS, first: Some("DARNER_PRELOAD_JOBS") },
+    // Darner's F1 > Frame generation and Display and info rows the base had not
+    // (`darner run` sets their variables: `apps/darner/src/display_rows.rs`).
+    Start { key: "fsr4_int8", store: Store::Menu, values: OFF_ON, first: Some("DARNER_FSR4_INT8") },
+    Start { key: "movie_gate", store: Store::Menu, values: OFF_ON, first: Some("DARNER_MOVIE_GATE") },
+    Start { key: "force_mfg_rtx40", store: Store::Menu, values: OFF_ON, first: Some("DARNER_FORCE_MFG_RTX40") },
+    Start { key: "what_limits_fps", store: Store::Menu, values: OFF_ON, first: Some("DARNER_ADVISOR") },
+    Start { key: "fps_line", store: Store::Menu, values: ON_OFF, first: Some("DARNER_FPS_LINE") },
+    Start { key: "tearing", store: Store::Menu, values: ON_OFF, first: Some("DARNER_TEARING") },
+    Start {
+        key: "pace",
+        store: Store::Menu,
+        values: &[("0", "menu.choice.off"), ("auto", "menu.choice.auto"), ("1", "look.pace.1"), ("2", "look.pace.2"), ("4", "look.pace.4")],
+        first: Some("DARNER_PACE"),
+    },
+    Start { key: "keep_awake", store: Store::Menu, values: ON_OFF, first: Some("DARNER_KEEP_AWAKE") },
+    Start {
+        key: "pause_idle",
+        store: Store::Menu,
+        values: &[("0", "menu.choice.off"), ("60", "look.pause_idle.60"), ("300", "look.pause_idle.300")],
+        first: Some("DARNER_PAUSE_IDLE_SECS"),
+    },
+    Start { key: "skip_start", store: Store::Menu, values: OFF_ON, first: Some("DARNER_SKIP_START") },
+    Start {
+        key: "dsp_gain",
+        store: Store::Menu,
+        values: &[("2", "look.dsp_gain.default"), ("1", "1"), ("1.5", "1.5"), ("3", "3"), ("4", "4")],
+        first: Some("DARNER_DSP_GAIN"),
+    },
     Start {
         key: "graphics_preset",
         store: Store::Menu,
@@ -388,6 +416,17 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
     if o.key.starts_with("panel_") {
         // At once: the panels read it at their next painting.
         darner_gpu::overlay::panels::set(o.key, value);
+        println!("settings       menu: {} -> {}", o.key, name(o.values[to].1));
+        return;
+    }
+    if o.key == "fps_line" || o.key == "what_limits_fps" {
+        // At once, as in Darner (F2 toggles the advisor too).
+        let on = value == "1";
+        if o.key == "fps_line" {
+            darner_gpu::overlay::display::set_fps_line(on);
+        } else {
+            darner_gpu::overlay::display::set_advisor(on);
+        }
         println!("settings       menu: {} -> {}", o.key, name(o.values[to].1));
         return;
     }

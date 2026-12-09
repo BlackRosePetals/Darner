@@ -55,6 +55,10 @@ const RADIAL_HINT_MAX_AGE_US: u64 = 50_000;
 
 /// The image, once the look hook is in (0: not hooked).
 static BASE: AtomicUsize = AtomicUsize::new(0);
+/// The image, once it is known to be the build whose offsets these are (0: not),
+/// for reading its pause flags whether or not the look hook is in
+/// (`DARNER_PAUSE_IDLE_SECS`).
+static READ_BASE: AtomicUsize = AtomicUsize::new(0);
 static AFTER: AtomicUsize = AtomicUsize::new(0);
 /// Cached radial-wheel flag refreshed on the 8 ms poll so `look_returned` avoids
 /// walking the HUD table on the camera thread.
@@ -332,16 +336,52 @@ pub fn is_radial_wheel_active() -> bool {
     false
 }
 
+/// Whether the idle power saver may slow the title down: the settings menu is
+/// open, the map shows, or the title is in the world (`LOCAL_PLAYER != 0`) and
+/// on a pause menu. Never during the start, the shader preload or the first
+/// load, before a local player exists (Darner's `is_pause_menu_open`).
+pub fn is_pause_menu_open() -> bool {
+    if crate::settings::menu_open() || crate::mapmouse::is_map_active() {
+        return true;
+    }
+    let base = READ_BASE.load(Ordering::Acquire);
+    if base == 0 {
+        return false;
+    }
+    // SAFETY: `READ_BASE` is set only for the known build; the RVAs lie in its `.data`.
+    unsafe {
+        if ((base + LOCAL_PLAYER) as *const u64).read_unaligned() == 0 {
+            return false;
+        }
+        if *((base + USER_PAUSE) as *const u8) != 0
+            || *((base + MENU_PAUSE) as *const u8) != 0
+            || *((base + SYS_PAUSE) as *const u8) != 0
+        {
+            return true;
+        }
+        if let Some((entries, count)) = hud_table(base) {
+            return hud_comp_visible(base, entries, count, HUD_PAUSE_MENU);
+        }
+    }
+    false
+}
+
 /// Places the look hook when `DARNER_MOUSE_CAMERA=direct` and the image is
 /// build 1.0.2.1 (its hook's prologue matches).
 ///
 /// # Safety
 /// `base` is the mapped title image and no title thread runs yet.
 pub unsafe fn install(base: usize) {
+    let found = bytes(base, LOOK_PULL, LOOK_PULL_PROLOGUE.len());
+    if found == LOOK_PULL_PROLOGUE {
+        // The known build: its pause flags tell the idle power saver when the
+        // title sits on a pause menu.
+        READ_BASE.store(base, Ordering::Release);
+        darner_gpu::pauseidle::set_probe(is_pause_menu_open);
+    }
     if !*WANTED {
         return;
     }
-    let found = bytes(base, LOOK_PULL, LOOK_PULL_PROLOGUE.len());
     if found != LOOK_PULL_PROLOGUE {
         tracing::warn!(
             ?found,

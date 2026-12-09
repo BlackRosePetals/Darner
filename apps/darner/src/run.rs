@@ -285,6 +285,20 @@ pub fn run(
     // Start only after setup succeeds, immediately before title code can run.
     // The guard joins its worker before the mapped image is released.
     let _title_watchdog = quiet_title_watchdog(image.base(), &original_hash);
+    // The screen stays on while the title runs (`DARNER_KEEP_AWAKE=0`: the power
+    // plan's own timeout): the pad's input reaches the title through GameInput's
+    // synthetic pad, which the system's activity timer never counts.
+    let _awake = if darner_hle::awake::asked() {
+        let held = darner_hle::awake::hold();
+        println!(
+            "display        {}",
+            if held.is_some() { "the screen stays on while the title runs" } else { "the screen could not be held on: the power plan's timeouts apply" }
+        );
+        held
+    } else {
+        println!("display        the power plan's own screen timeout (DARNER_KEEP_AWAKE=0)");
+        None
+    };
     // SAFETY: imports are bound; from here on we run title code.
     let main =
         unsafe { image.clone().spawn_main(dlls, darner_hle::modules::placement::title_thread)? };
@@ -1048,6 +1062,8 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
             println!("settings       menu: {var}={to}");
         }
     }
+    // F1 > Frame generation and Display and info: Darner's rows the base had not.
+    crate::display_rows::apply(&value, &settings);
     // F1 ReBAR (Darner's default: off until the player turns it on). Off, the
     // layer makes no card memory the CPU maps (`DARNER_GPU_UPLOAD=0`).
     if std::env::var_os("DARNER_GPU_UPLOAD").is_none() && rebar_off(value("rebar").as_deref()) {

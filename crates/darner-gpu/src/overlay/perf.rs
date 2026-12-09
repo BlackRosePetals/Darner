@@ -190,6 +190,12 @@ pub(crate) fn second(busy_percent: Option<f64>, copied_mb: f64) {
     COPIED.store((copied_mb as f32).to_bits(), Ordering::Relaxed);
 }
 
+/// The card's busy share of the last second, in percent (none while it is not known).
+pub(super) fn busy_percent() -> Option<f64> {
+    let busy = f32::from_bits(BUSY.load(Ordering::Relaxed));
+    busy.is_finite().then_some(f64::from(busy))
+}
+
 pub(crate) use sampler::frame;
 
 /// The swap chain's size as the overlay last drew on it (width << 32 |

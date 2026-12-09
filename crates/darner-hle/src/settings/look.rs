@@ -90,17 +90,21 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     (
         "look.tab.frames",
         &[
-            ("look.section.generation", &["frame_generation", "frame_generator", "+fg_backend"]),
-            ("look.section.compat", &["+mfg_unlocker"]),
+            ("look.section.generation", &["frame_generation", "frame_generator", "+fg_backend", "+fsr4_int8", "+movie_gate"]),
+            ("look.section.compat", &["+mfg_unlocker", "+force_mfg_rtx40"]),
         ],
     ),
     (
         "look.tab.display",
         &[
-            ("look.section.output", &["+display_mode", "sync_interval", "+hdr"]),
+            // Darner's order: what is on the screen, then the window, the start and the rest.
+            ("look.section.indicators", &["+what_limits_fps", "+fps_line", "+panel_corner", "+advisor"]),
+            ("look.section.hud", &["hud_placement", "hud_scale"]),
             ("look.section.language", &["language"]),
-            ("look.section.start", &["+skip_intro", "+dark_title"]),
-            ("look.section.indicators", &["+advisor"]),
+            ("look.section.output", &["+display_mode", "+hdr", "sync_interval", "+tearing", "+pace"]),
+            ("look.section.start", &["+skip_intro", "+skip_start", "+dark_title"]),
+            ("look.section.power", &["+keep_awake", "+pause_idle"]),
+            ("look.section.sound", &["+dsp_gain"]),
         ],
     ),
     (
@@ -108,7 +112,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             (
                 "look.section.panels",
-                &["+panel_shown", "+perf_overlay", "+panel_corner", "+panel_scale", "+panel_opacity", "+panel_color"],
+                &["+panel_shown", "+perf_overlay", "+panel_scale", "+panel_opacity", "+panel_color"],
             ),
             ("look.section.panel_small", &["+panel_small_detail"]),
         ],
@@ -782,6 +786,8 @@ fn view(s: &State) -> View {
                     | "ds_trigger_strength"
                     | "ds_lightbar"
                     | "haptics_gain"
+                    | "fps_line"
+                    | "what_limits_fps"
             ) || o.key.starts_with("panel_")
                 || (o.key == "ds_haptics" && crate::modules::gameinput::dualsense_haptics_live())
             {

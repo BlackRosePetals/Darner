@@ -16,7 +16,8 @@ Every port PR does three things:
 | 5 | CAS sharpening, DOF off | | to do |
 | 6 | Shader preloader (`darner preload`, `darner clear-shaders`, the start's first-run preload) | `DARNER_PRELOAD`, `DARNER_CLEAR_SHADERS`, `DARNER_FIRST_START_PRELOAD`, `DARNER_PRELOAD_JOBS`, `DARNER_PRELOAD_EARLY_FIRST`, `DARNER_PRELOAD_RESUME`, `DARNER_PRELOAD_CONTROLS`, `DARNER_PRELOAD_LOAD`, `DARNER_PRELOAD_SCHEDULE`, `DARNER_PRELOAD_USED_MIN`, `DARNER_PRELOAD_FLUSH_S`, `DARNER_WARM_BAD`, `DARNER_PORTED_HOLD`, the Tools rows Precompile workers, Preload shaders and Clear shader cache. All keep their `main` defaults. | done: Darner's preloader replaces the base's (its menu hold and panel only with `DARNER_PORTED_HOLD=1`); it fills the base's pipeline blobs, so the base's cache format stays. Left out: the launcher window, Darner's pipeline library and its switches. The three Tools rows wait for the menu's port |
 | later | One-click tester and bench board | tools | to do |
-| later | Frame-generation pacing (A/B first: smoothness is disputed) | | to check |
+| later | Frame-generation pacing (A/B first: smoothness is disputed) | | done, the base's own: Darner paces generated frames through the vendors' swap chains (Streamline for DLSS); the base has the same as F1 > Frame generation > Frame generation pacing (`fg_backend`, `streamline`). Kept at the base's default (`ngx`, its own pacer) until the A/B; see below |
+| later | Display and info, frame generation rows (F1) | `DARNER_ADVISOR`, `DARNER_ADVISOR_FIRST`, `DARNER_FPS_LINE`, `DARNER_HUD_SIDE`, `DARNER_TEARING`, `DARNER_PACE`, `DARNER_KEEP_AWAKE`, `DARNER_PAUSE_IDLE_SECS`, `DARNER_PAUSE_IDLE_FPS`, `DARNER_SKIP_START`, `DARNER_DSP_GAIN`, `DARNER_FULLSCREEN`, `DARNER_MOVIE_GATE`, `DARNER_MOVIE_GATE_SCENE`, `DARNER_FSR4_INT8`, `DARNER_FORCE_MFG_RTX40`. All keep their `main` defaults. | done (see below) |
 
 Already in the new base, so not ported (it carries its own versions):
 - DualSense HID, adaptive triggers and button prompts
@@ -27,6 +28,37 @@ Already in the new base, so not ported (it carries its own versions):
 - settings export and import
 
 A switch that clashes: where a base switch and an earlier Darner switch now have the same `DARNER_*` name but mean different things, the port renames Darner's switch and says so in its PR.
+
+## Display and info, frame generation: where each row stands
+
+Darner's code in its own files: `darner-gpu` `world.rs` (when the world is first shown), `moviegate.rs`, `pauseidle.rs`, `refreshpace.rs`, `start_notice.rs`, `overlay/display.rs` (the FPS line, the advisor and the start notice, drawn with `overlay/dfont.rs`); `darner-hle` `awake.rs`; `apps/darner/src/display_rows.rs`. Hooks: the title's present (`queue.rs`), the host's present and frame meter (`host.rs`), the Bink wrappers, the pad poll, the DSP's convolution, `mousehook::install`.
+
+| Row (Darner's name) | Switch | State | Default |
+|---|---|---|---|
+| Frame generation | `DARNER_FRAME_GENERATION` | the base's own (`frame_generation`) | the base's (off) |
+| Frame gen type | `DARNER_MENU_FG_TYPE` in Darner | the base's own (`frame_generator`: DLSS, FSR, MVFG, the layer's own, DittoSR); Darner's `fsr4` is the base's FSR | the base's (DLSS where it runs, else FSR) |
+| Frame generation pacing | `DARNER_FG_BACKEND` | the base's own (`streamline` is Darner's pacing) | the base's (`ngx`) |
+| FSR 4 INT8 model | `DARNER_FSR4_INT8` | ported: the player's upscaler in `<home>\fsr4-int8\`, AMD's `fsr\` folder copied to `<home>\amd-fidelityfx-int8\`, `DARNER_FSR_PATH` set to it | off |
+| Frame gen paused in movies | `DARNER_MOVIE_GATE`, `DARNER_MOVIE_GATE_SCENE` | ported (Bink signs and leases; the scene upscaled lately keeps it open); both the base's own frame generation and Streamline's | off |
+| MFG Unlocker | `DARNER_MFG_UNLOCKER` | the base's own (`mfg_unlocker`) | the base's (off) |
+| Force 3x on RTX 40 | `DARNER_FORCE_MFG_RTX40` | ported: MFG Unlocker on, and 2x raised to 3x | off |
+| What limits FPS (F2) | `DARNER_ADVISOR`, `DARNER_ADVISOR_FIRST` | ported (also a minute on a build's first start); the card's busy share comes from the base's frame line, not Darner's per-frame waits; no ray tracing or DLSS-mode advice, the base has neither switch | off |
+| FPS at the top | `DARNER_FPS_LINE` | ported: in the panels' corner, hidden while a performance panel shows | on |
+| FPS and stats position | `DARNER_HUD_SIDE` | the base's own (`panel_corner`, moved to this tab); `DARNER_HUD_SIDE` read when `DARNER_PANEL_CORNER` is unset | top left |
+| Fullscreen (no border) | `DARNER_FULLSCREEN` | the base's own (`display_mode`); `DARNER_FULLSCREEN=1` read as borderless | windowed |
+| HDR | `DARNER_HDR` | the base's own | off |
+| Tearing (no vsync) | `DARNER_TEARING` | ported: `0` as the base's `DARNER_NO_TEARING` | on |
+| Frame pacing | `DARNER_PACE` | ported into the base's present (Darner had it only behind its present-aside path) | off |
+| Keep screen on | `DARNER_KEEP_AWAKE` | ported | on |
+| Idle power saver | `DARNER_PAUSE_IDLE_SECS`, `DARNER_PAUSE_IDLE_FPS` | ported; the pause flags read on build 1.0.2.1 only | off (5 fps when on) |
+| Skip intro videos | `DARNER_SKIP_BINK` | the base's own; now never once the world is shown, as in Darner | off |
+| Skip start screen | `DARNER_SKIP_START` | ported | off |
+| Dark title bar | `DARNER_DARK_TITLE` | the base's own | auto |
+| World speaker volume | `DARNER_DSP_GAIN` | ported onto the base's convolution | 2 |
+| Interface language | | the base's own (`language`) | |
+| The start notice (F3's part) | | ported: 30 s at the top, the start's lines and frame generation's state | |
+
+Also placed in Display and info: the base's own HUD placement and HUD scale (the title's radar on ultrawide output: not Darner's FPS and stats position, which is the overlay's corner), its Start-up advice (`DARNER_NO_ADVISOR`, the log's checks) and its Sync interval.
 
 Known issue on the base, to fix early: textures that arrive late cause short freezes, and objects are culled late (cars vanish just before a crash).
 
