@@ -18,6 +18,10 @@ mod mods;
 #[cfg(windows)]
 mod nvprofile;
 mod pieces;
+mod preload;
+mod preload_gate;
+mod preload_resume;
+mod preload_scope;
 mod run;
 mod shader;
 mod subrender;
@@ -169,6 +173,36 @@ enum Command {
     Config,
     /// Bundle the latest logs and settings into a ZIP. Review it for personal information before sharing.
     ZipLogs,
+    /// Preload shaders: translate every shader earlier runs listed and build their pipelines
+    /// ahead of the game, so it loads them instead of making them while it is played.
+    Preload {
+        /// The title's executable (its settings may name the pipelines' folder). Without it,
+        /// `DARNER_PIPELINE_CACHE_DIR`, else the cache's `pipelines`.
+        exe: Option<PathBuf>,
+        /// Worker threads and processes (default: each step's own; `DARNER_PRELOAD_JOBS`).
+        #[arg(long)]
+        jobs: Option<std::num::NonZeroUsize>,
+        /// Only the pipelines earlier runs drew with, and every compute pipeline.
+        #[arg(long, conflicts_with = "all")]
+        used: bool,
+        /// Every listed pipeline.
+        #[arg(long)]
+        all: bool,
+        /// Write the mark of a finished preload whatever the scope (the start's own preload).
+        #[arg(long, hide = true)]
+        record: bool,
+        /// A child process: the list's numbers of the pipelines it makes.
+        #[arg(long, hide = true, requires = "dir", conflicts_with_all = ["exe", "used", "all", "record"])]
+        these: Option<String>,
+        /// A child process: the pipelines' folder.
+        #[arg(long, hide = true, requires = "these")]
+        dir: Option<PathBuf>,
+    },
+    /// Delete the shaders and pipelines made so far (the next start makes them again).
+    ClearShaders {
+        /// The title's executable (its settings may name the pipelines' folder).
+        exe: Option<PathBuf>,
+    },
     /// Inspect or set NVIDIA's shader heap (driver setting `0x001ABC0F`) to
     /// 1024 or 2048 MiB to prevent `0x887A0005` Device Lost crashes.
     #[cfg(windows)]
@@ -279,6 +313,11 @@ fn main() -> Result<()> {
             // The start options chosen in the settings menu, where the
             // environment and the command line leave them.
             let (stream_budget, card_budget) = run::menu_choices(&exe, stream_budget, card_budget);
+            // Darner's preloader, before the title (the menu's settings are in the environment
+            // now, and the preload's process inherits them).
+            if execute {
+                preload::start::before_run(&exe);
+            }
             if let Some(host) = host {
                 advisor::check(read.and_then(|(mb, same_profile)| same_profile.then_some(mb)));
                 mods::load_all(host);
@@ -296,6 +335,11 @@ fn main() -> Result<()> {
         }
         Command::Config => show_config(),
         Command::ZipLogs => ziplogs::run(),
+        Command::Preload { exe, jobs, used, all, record, these, dir } => match these {
+            Some(these) => preload::child_process(&preload::child_dir(dir)?, &these),
+            None => preload::run(exe.as_deref(), jobs.map(std::num::NonZeroUsize::get), used, all, record),
+        },
+        Command::ClearShaders { exe } => preload::start::clear_shaders(exe.as_deref()),
         #[cfg(windows)]
         Command::NvProfile { mb, remove, exes } => {
             if remove {
@@ -444,6 +488,22 @@ fn show_config() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn preload_takes_a_scope_and_hides_its_child_arguments() {
+    assert!(Cli::try_parse_from(["darner", "preload"]).is_ok());
+    assert!(Cli::try_parse_from(["darner", "preload", "game.exe", "--all", "--jobs", "4"]).is_ok());
+    assert!(Cli::try_parse_from(["darner", "preload", "--used", "--all"]).is_err());
+    assert!(Cli::try_parse_from(["darner", "preload", "--jobs", "0"]).is_err());
+    assert!(Cli::try_parse_from(["darner", "preload", "--dir", "d", "--these", "1,2"]).is_ok());
+    // A child needs both, and is no whole preload.
+    assert!(Cli::try_parse_from(["darner", "preload", "--these", "1,2"]).is_err());
+    assert!(Cli::try_parse_from(["darner", "preload", "--dir", "d"]).is_err());
+    assert!(Cli::try_parse_from(["darner", "preload", "game.exe", "--dir", "d", "--these", "1"]).is_err());
+    assert!(Cli::try_parse_from(["darner", "clear-shaders"]).is_ok());
+    assert!(Cli::try_parse_from(["darner", "clear-shaders", "game.exe"]).is_ok());
 }
 
 #[cfg(test)]

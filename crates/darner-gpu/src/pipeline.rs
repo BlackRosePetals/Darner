@@ -963,6 +963,7 @@ pub(crate) mod host;
 mod known;
 mod make;
 mod manifest;
+pub mod preload;
 pub(crate) mod samplers;
 
 /// Has the blobs' writer append to the lists of the title's creations

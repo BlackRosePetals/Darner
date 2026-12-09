@@ -3161,8 +3161,9 @@ fn create() -> windows::core::Result<Host> {
             }
         }
         // Streamline, only on explicit opt-in (`DARNER_FG_BACKEND=streamline`):
-        // loaded before the device. Unset, nothing of it is loaded or run.
-        if crate::slfg::backend_streamline() {
+        // loaded before the device. Unset, nothing of it is loaded or run; nor
+        // in a preload's process, which presents nothing (`pipeline::preload`).
+        if crate::slfg::backend_streamline() && !crate::pipeline::preload::preloading() {
             crate::slfg::init();
         }
         tracing::info!(build = build_name(), "Darner (github.com/TrustNo1/Darner): darner build {}", build_name());

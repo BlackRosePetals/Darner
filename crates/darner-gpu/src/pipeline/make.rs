@@ -1,8 +1,12 @@
-//! Host pipelines are made by workers, from the start on: every pipeline
-//! the list of an earlier run names ([`listed`], `super::created`) and
-//! every one the title creates is queued at once, and the title is kept at
-//! its menu until the queue is empty ([`holding_input`]), with the count
-//! across the top of the picture ([`progress`]). Translating a shader and
+//! Host pipelines are made by workers, from the start on: every one the
+//! title creates is queued at once. Darner's preloader (`darner preload`,
+//! `super::preload`) made the blobs of those an earlier run listed before the
+//! game started, so most are loaded from their blob in milliseconds. The
+//! base's own preloader is kept behind `DARNER_PORTED_HOLD=1` ([`ported_hold`]):
+//! with it every pipeline the list of an earlier run names ([`listed`],
+//! `super::created`) is queued too, and the title is kept at its menu until
+//! the queue is empty ([`holding_input`]), with the count across the top of
+//! the picture ([`progress`]). Translating a shader and
 //! the host driver's compile take from milliseconds to seconds each, and
 //! the title draws with any of its 84,000 pipelines with no word before:
 //! made at the first draw, each held the title's thread for its making
@@ -442,10 +446,8 @@ fn parse_keep_drawn_pipelines(value: Option<&str>) -> bool {
 fn keep_drawn_pipelines_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        // The same reading as the preload run's own check (`preload_asked`),
-        // so `DARNER_PRELOAD=0 ` (cmd keeps the space) is a normal run here too.
-        let preload = preload_asked(std::env::var("DARNER_PRELOAD").ok().as_deref());
-        !preload && parse_keep_drawn_pipelines(std::env::var("DARNER_KEEP_DRAWN_PIPELINES").ok().as_deref())
+        // Not in a preload's process (`super::preload`): it makes blobs only.
+        !super::preload::preloading() && parse_keep_drawn_pipelines(std::env::var("DARNER_KEEP_DRAWN_PIPELINES").ok().as_deref())
     })
 }
 
@@ -1458,6 +1460,21 @@ fn in_world_load(hooked: bool, hold: bool, phases_done: bool, hold_ended_ms: u64
 /// `DARNER_QUAD_PREWARM=1` ([`quad_prewarm`]) adds the variant of every
 /// pipeline that can take the mask.
 fn listed() {
+    if !ported_hold() {
+        // Darner's preloader (`darner preload`, before the game) made the
+        // listed pipelines' blobs: nothing is queued ahead of the title, and
+        // the title is not held at its menu. The manifest is still read, so
+        // that what the title creates passes over the blobs it names.
+        let spawned = std::thread::Builder::new()
+            .name("darner-pipelines-manifest".into())
+            .spawn(super::manifest::load);
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "pipelines: no thread to read the warm manifest");
+        }
+        LISTED_QUEUED.store(true, Ordering::Relaxed);
+        progress();
+        return;
+    }
     HOLD.store(true, Ordering::Relaxed);
     let spawned = std::thread::Builder::new().name("darner-pipelines-listed".into()).spawn(|| {
         let began = Instant::now();
@@ -1544,6 +1561,29 @@ fn quad_prewarm() -> bool {
 
 /// The value of `DARNER_QUAD_PREWARM`: on only for `1`.
 fn parse_quad_prewarm(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "1")
+}
+
+/// `DARNER_PORTED_HOLD=1` (off by default): the base's own preloader, as it
+/// was before Darner's replaced it: every pipeline the list of earlier runs
+/// names is queued at the title's first creation ([`listed`]), the title is
+/// held at its menu until they are made ([`holding_input`]), and the count
+/// shows across the top of the picture ([`progress`]). Off, Darner's
+/// preloader (`darner preload`, the app's `preload.rs`) makes their blobs
+/// before the game, and the title makes what it creates as it goes.
+fn ported_hold() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        let on = parse_ported_hold(std::env::var("DARNER_PORTED_HOLD").ok().as_deref());
+        if on {
+            tracing::info!("pipelines (DARNER_PORTED_HOLD=1): the listed pipelines are made at the menu, the title is held until then");
+        }
+        on
+    })
+}
+
+/// The value of `DARNER_PORTED_HOLD`: on only for `1`.
+fn parse_ported_hold(value: Option<&str>) -> bool {
     value.is_some_and(|v| v.trim() == "1")
 }
 
@@ -1704,9 +1744,6 @@ fn progress() {
                             "pipelines (DARNER_QUAD_PREWARM): quad mask variants queued with their pipeline's creation"
                         );
                     }
-                    if preload_asked(std::env::var("DARNER_PRELOAD").ok().as_deref()) {
-                        preload_done(made);
-                    }
                 }
                 if !HOLD.load(Ordering::Relaxed) {
                     batch_from = FINISHED.load(Ordering::Relaxed);
@@ -1720,7 +1757,8 @@ fn progress() {
             } else {
                 empty_since = None;
             }
-            if (hold || of >= SHOWN_FROM) && shown != Some((made, of, loading_cache)) {
+            // The panel is the base's preloader's (`DARNER_PORTED_HOLD=1`).
+            if ported_hold() && (hold || of >= SHOWN_FROM) && shown != Some((made, of, loading_cache)) {
                 shown = Some((made, of, loading_cache));
                 crate::overlay::show_at_top(progress_panel(made, of, loading_cache));
             }
@@ -2549,45 +2587,23 @@ fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     None
 }
 
-/// `DARNER_PRELOAD=1` (off unless set): the run only makes the pipelines the
-/// list of earlier runs names, then leaves before any input, once the
-/// list and the blobs are on disk; the next start finds them all and its
-/// hold at the menu is short. `DARNER_PRELOAD_FLUSH_S` (default 120): how long
-/// it waits at most for the blob writer before leaving.
-fn preload_done(made: u64) {
-    super::blobs::save_created();
-    // The blobs are written by their own thread: until it has none left.
-    let limit = Duration::from_secs(flush_limit_s(std::env::var("DARNER_PRELOAD_FLUSH_S").ok().as_deref()));
-    let began = Instant::now();
-    while !flushed(super::blobs::queued_writes(), began.elapsed(), limit) {
-        std::thread::sleep(Duration::from_millis(100));
+/// What a preload's child process (`super::preload::make`) does with a
+/// listed pipeline: makes it for its blob alone, passed over when its blob is
+/// on disk already (`super::blobs::unless_on_disk`), and lets it go. Whether
+/// it was made or its blob was there. Nothing of the run's queue, residency or
+/// manifest is touched: a preload's processes are not the game's.
+pub(super) fn make_for_preload(p: &Pending) -> bool {
+    if let Some(why) = left_out(&p.shaders) {
+        tracing::info!(pipeline = %p.key, reason = why, "pipeline: left out");
+        return false;
     }
-    let not_written = super::blobs::queued_writes();
-    tracing::info!(made, blobs_not_written = not_written, "pipelines: preload done, leaving");
-    std::process::exit(0);
-}
-
-const PRELOAD_FLUSH_S: u64 = 120;
-
-/// Whether `DARNER_PRELOAD`'s value asks for a preload run, which leaves
-/// before any input: only `1` (or `on`, `true`, `yes`), case and
-/// surrounding whitespace ignored. Anything else, empty and `0 ` (cmd
-/// keeps the space in `set DARNER_PRELOAD=0 && ...`) among them, is a
-/// normal run.
-fn preload_asked(value: Option<&str>) -> bool {
-    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
-}
-
-/// `DARNER_PRELOAD_FLUSH_S`'s value in seconds, [`PRELOAD_FLUSH_S`] when unset or not a number.
-fn flush_limit_s(value: Option<&str>) -> u64 {
-    value.and_then(|s| s.trim().parse().ok()).unwrap_or(PRELOAD_FLUSH_S)
-}
-
-/// Whether a preload run leaves: the blob writer has none queued (and had
-/// a moment to be handed the last), or `limit` has passed. With a fixed
-/// wait of 10 s a run of 12 workers left 5,722 of 74,632 blobs unwritten.
-fn flushed(queued: u64, waited: Duration, limit: Duration) -> bool {
-    waited >= limit || (queued == 0 && waited >= Duration::from_secs(1).min(limit))
+    forget_described();
+    let (made, passed) = super::blobs::unless_on_disk(true, || match &p.base {
+        None => HostPipeline::new(&p.shaders, p.graphics.as_deref(), false),
+        Some(base) => HostPipeline::new(&p.shaders, base.graphics.as_deref(), true),
+    });
+    forget_described();
+    made.is_some() || passed
 }
 
 #[cfg(test)]
@@ -2668,23 +2684,15 @@ mod tests {
     }
 
     #[test]
-    fn preload_runs_only_when_asked_for() {
-        assert!(!preload_asked(None));
-        // `set DARNER_PRELOAD=0 && darner ...` in cmd keeps the space before `&&`.
-        for off in ["0", "0 ", " 0", "", " ", "off", "OFF", "false", "no"] {
-            assert!(!preload_asked(Some(off)), "{off:?}");
+    fn the_base_preloader_holds_only_when_asked_for() {
+        assert!(!parse_ported_hold(None));
+        for off in ["0", "", " ", "on", "yes", "2"] {
+            assert!(!parse_ported_hold(Some(off)), "{off:?}");
         }
-        for on in ["1", " 1 ", "on", "True", "yes"] {
-            assert!(preload_asked(Some(on)), "{on:?}");
+        for on in ["1", " 1 ", "1
+"] {
+            assert!(parse_ported_hold(Some(on)), "{on:?}");
         }
-    }
-
-    #[test]
-    fn flush_limit_reads_a_padded_number() {
-        assert_eq!(flush_limit_s(None), PRELOAD_FLUSH_S);
-        assert_eq!(flush_limit_s(Some("30")), 30);
-        assert_eq!(flush_limit_s(Some("30 ")), 30);
-        assert_eq!(flush_limit_s(Some("soon")), PRELOAD_FLUSH_S);
     }
 
     #[test]
@@ -2850,18 +2858,6 @@ mod tests {
         assert!(!leaves(9, 9, true));
         assert!(leaves(9, 9, false));
         assert!(leaves(11, 9, false));
-    }
-
-    #[test]
-    fn a_preload_run_leaves_when_the_writer_has_none_queued_or_at_its_limit() {
-        let s = Duration::from_secs;
-        assert!(!flushed(5, s(0), s(120)));
-        assert!(!flushed(5, s(119), s(120)));
-        assert!(flushed(5, s(120), s(120)));
-        // Not in its first second: the last blobs may not be queued yet.
-        assert!(!flushed(0, Duration::from_millis(500), s(120)));
-        assert!(flushed(0, s(1), s(120)));
-        assert!(flushed(0, s(0), s(0)));
     }
 
     #[test]
