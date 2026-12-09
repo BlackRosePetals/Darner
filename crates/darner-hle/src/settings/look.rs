@@ -1678,13 +1678,18 @@ fn with_size(s: &State, opt: &super::Opt, pick: Option<usize>, text: String) -> 
 
 /// Shows the menu as it stands in the new look, from the next present on.
 /// False if it cannot be (the caller shows the classic panel).
+/// The size [`show`] first paints the menu at, to learn whether it can be painted.
+const PROBE: (u32, u32) = (1280, 720);
+
 pub(super) fn show(s: &State) -> bool {
     if s.opts.is_empty() {
         return false;
     }
     let v = view(s);
-    // A first painting here, small, tells whether GDI paints at all.
-    if paint(&v, 320, 180).is_none() {
+    // A first painting here tells whether GDI paints at all: at 1280x720, the
+    // smallest picture Darner's box is laid out for (below 200 lines it is not
+    // painted, so a smaller try would always fall back to the classic panel).
+    if paint(&v, PROBE.0, PROBE.1).is_none() {
         return false;
     }
     darner_gpu::overlay::show_painted(Arc::new(move |w, h| paint(&v, w, h)));

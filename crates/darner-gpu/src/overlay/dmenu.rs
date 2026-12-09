@@ -253,12 +253,20 @@ fn wrapped(c: &mut Canvas, text: &str, face: Face, room: i32) -> Vec<String> {
     lines
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many texts [`cut`] shortened on this thread (tests run one a thread).
+    static CUTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// `text` as it is when it is at most `room` pixels wide in `face`, else cut short and ended
 /// with "\u{2026}".
 fn cut(c: &mut Canvas, text: &str, face: Face, room: i32) -> String {
     if c.text_width(text, face) <= room {
         return text.to_owned();
     }
+    #[cfg(test)]
+    CUTS.with(|n| n.set(n.get() + 1));
     let mark = c.text_width("\u{2026}", face);
     let mut keep = c.fitted(text, face, room - mark).trim_end();
     loop {
@@ -354,13 +362,32 @@ fn render(v: &MenuView, height: u32) -> Option<(Canvas, Hits)> {
         );
     }
     let (first, last) = (70.0, w - 70.0);
-    let each = (last - first) / n as f32;
-    // A smaller face when the tabs are many (Darner has ten).
-    let face = font(if n > 10 { 13.0 } else { 15.0 }, true);
+    // Each tab as wide as its name and a margin, the room left shared out; the
+    // face a step smaller while the names do not fit (Darner's ten tabs keep
+    // their whole names), and a name cut only at the smallest step.
+    const TAB_MARGIN: f32 = 18.0;
+    let mut size: f32 = if n > 10 { 13.0 } else { 15.0 };
+    let (face, mut widths) = loop {
+        let face = font(size, true);
+        let widths: Vec<f32> = v.tabs.iter().map(|t| c.text_size(t, face).0 as f32 / k + TAB_MARGIN).collect();
+        if widths.iter().sum::<f32>() <= last - first || size <= 11.0 {
+            break (face, widths);
+        }
+        size -= 1.0;
+    };
+    let total: f32 = widths.iter().sum();
+    if total <= last - first {
+        let more = (last - first - total) / n as f32;
+        widths.iter_mut().for_each(|w| *w += more);
+    } else {
+        widths.iter_mut().for_each(|w| *w *= (last - first) / total);
+    }
+    let mut x = first;
     for (i, name) in v.tabs.iter().enumerate() {
-        let (x0, x1) = (first + i as f32 * each, first + (i + 1) as f32 * each);
+        let (x0, x1) = (x, x + widths[i]);
+        x = x1;
         hits.tabs.push((i, rect(x0, tab_top, x1, tab_bottom)));
-        let name = cut(&mut c, name, face, px(each - 8.0));
+        let name = cut(&mut c, name, face, px(x1 - x0 - 8.0));
         let tw = c.text_size(&name, face).0;
         let centre = px((x0 + x1) / 2.0) - tw / 2;
         if i == v.tab {
@@ -925,6 +952,26 @@ fn paint_scaled(
 mod tests {
     use super::*;
 
+    /// The settings menu first paints the box at 1280x720 to learn whether it can
+    /// be painted (`darner-hle` `look::show`): that must fit, and a picture under
+    /// 200 lines must not (it would always fall back to the classic panel).
+    #[test]
+    fn darners_ten_tab_names_are_drawn_whole() {
+        let mut v = view();
+        v.tabs = ["PICTURE", "SCREEN EFFECTS", "LIGHTING", "MEMORY", "FRAME GENERATION", "DISPLAY AND INFO", "STATS PANEL (F3)", "CONTROLS", "TOOLS", "ADVANCED (FOR TESTS)"]
+            .map(String::from)
+            .to_vec();
+        let before = CUTS.with(|n| n.get());
+        assert!(paint(&v, 2560, 1440).is_some());
+        assert_eq!(CUTS.with(|n| n.get()), before, "a text was cut");
+    }
+
+    #[test]
+    fn the_box_paints_at_1280x720_and_not_at_320x180() {
+        assert!(paint(&view(), 1280, 720).is_some());
+        assert!(paint(&view(), 320, 180).is_none());
+    }
+
     fn view() -> MenuView {
         let setting = |label: &str, value: &str, toggle: Option<bool>| MenuRow::Setting {
             label: label.into(),
@@ -1107,7 +1154,9 @@ fn tests_view() -> MenuView {
     MenuView {
         title: "SETTINGS".into(),
         hint: "F1 closes  Q/E tabs  Enter list  X default".into(),
-        tabs: ["PICTURE", "EFFECTS", "LIGHTING", "MEMORY", "FRAME GEN", "DISPLAY", "STATS", "CONTROLS", "TOOLS"].map(String::from).to_vec(),
+        tabs: ["PICTURE", "SCREEN EFFECTS", "LIGHTING", "MEMORY", "FRAME GENERATION", "DISPLAY AND INFO", "STATS PANEL (F3)", "CONTROLS", "TOOLS", "ADVANCED (FOR TESTS)"]
+            .map(String::from)
+            .to_vec(),
         tab: 0,
         rows: vec![
             MenuRow::Heading("OUTPUT".into()),
