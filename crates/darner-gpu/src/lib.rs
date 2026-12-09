@@ -121,6 +121,13 @@ pub mod resource;
 pub mod root;
 pub mod rootsize;
 mod rt;
+// F1 > Lighting and Picture > Ray tracing (Darner's): the stand-ins for traced light and the
+// mode without ray tracing.
+mod ambient;
+mod mirror;
+mod lighting_passes;
+mod program_text;
+mod rt_mode;
 mod sampler;
 pub mod shader_cache;
 pub mod shader_replace;

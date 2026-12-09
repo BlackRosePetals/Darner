@@ -2531,7 +2531,8 @@ fn parse_leave_out(value: Option<&str>) -> (Vec<String>, Vec<String>) {
     let mut invalid = Vec::new();
     for raw in value.unwrap_or_default().split(',') {
         let token = raw.trim();
-        if token.is_empty() {
+        // ("0" names nothing: Darner's "none of them", its play default.)
+        if token.is_empty() || token == "0" {
             continue;
         }
         let hash = token
@@ -2555,7 +2556,14 @@ fn leave_out() -> &'static [String] {
     static HASHES: OnceLock<Vec<String>> = OnceLock::new();
     HASHES.get_or_init(|| {
         let value = std::env::var("DARNER_LEAVE_OUT").ok();
-        let (hashes, invalid) = parse_leave_out(value.as_deref());
+        let (mut hashes, invalid) = parse_leave_out(value.as_deref());
+        // F1 > Lighting > Distant RT shadows OFF: the four distant passes join the list,
+        // whatever the whole-list value says (`crate::lighting_passes`).
+        for hash in crate::lighting_passes::distant_shadows_left_out() {
+            if !hashes.iter().any(|h| h == hash) {
+                hashes.push((*hash).to_owned());
+            }
+        }
         if !invalid.is_empty() {
             tracing::warn!(
                 invalid = ?invalid,
@@ -2583,6 +2591,9 @@ fn left_out(shaders: &[Arc<Shader>]) -> Option<&'static str> {
     }
     if amd_glass_left_out(shaders) {
         return Some("AMD amdxc64 breakable-glass prepass crash workaround (DARNER_AMD_GLASS_PREPASS=1 keeps it)");
+    }
+    if crate::lighting_passes::water_light_left_out(shaders.iter().map(|s| s.hash.as_str())) {
+        return Some("the water's tiled light, left out (DARNER_WATER_LIGHT=0)");
     }
     None
 }
@@ -2744,6 +2755,7 @@ mod tests {
             container: Default::default(),
             translated: OnceLock::new(),
             quad: OnceLock::new(),
+            lighting: Default::default(),
         });
         Arc::new(Pending::new(vec![shader], None))
     }
@@ -2774,6 +2786,7 @@ mod tests {
             container: Default::default(),
             translated: OnceLock::new(),
             quad: OnceLock::new(),
+            lighting: Default::default(),
         })
     }
 
@@ -3492,5 +3505,7 @@ mod leave_out_tests {
         assert_eq!(invalid, ["all", "not-a-hash", "0x", "1234"]);
         assert_eq!(parse_leave_out(None), (Vec::new(), Vec::new()));
         assert_eq!(parse_leave_out(Some(" , ")), (Vec::new(), Vec::new()));
+        // Darner's "none of them".
+        assert_eq!(parse_leave_out(Some("0")), (Vec::new(), Vec::new()));
     }
 }

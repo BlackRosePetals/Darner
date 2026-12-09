@@ -95,10 +95,31 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ("look.section.output", &["*console", "resolution", "+stretch", "frame_rate", "reflex"]),
             ("look.section.upscaler", &["upscaler", "scaling_mode", "upscaler_mode", "+dlss_preset", "upscaler_sharpening"]),
             ("look.section.detail", &["taa", "+graphics_preset"]),
+            ("look.section.ray_tracing", &["+ray_tracing", "+hw_rt_host", "+hw_rt_positions", "+hw_rt_compact"]),
         ],
     ),
     ("look.tab.effects", &[("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"])]),
-    ("look.tab.lighting", &[("look.section.image", &["gamma", "exposure"])]),
+    (
+        "look.tab.lighting",
+        &[(
+            "look.section.image",
+            &[
+                "+light_estimate",
+                "+shadow_lift",
+                "exposure",
+                "gamma",
+                "+neutral_probe",
+                "+reflection_estimate",
+                "+fog_cap",
+                "+water_light",
+                "+leave_out",
+                "+distant_rt_shadows",
+                "+repainted_textures",
+                "+chroma_scrub",
+                "+mirror_light",
+            ],
+        )],
+    ),
     (
         "look.tab.memory",
         &[
@@ -325,7 +346,7 @@ fn waiting(i: usize) -> Option<&'static str> {
     if super::advanced::waiting(i) {
         return Some("look.start.waiting");
     }
-    super::extra::not_in_build(super::extra::STARTS[i].key)
+    super::extra::not_in_build(super::extra::STARTS[i].key).or_else(|| super::lighting::locked_note(super::extra::STARTS[i].key))
 }
 
 /// Whether a row is something the menu does rather than a setting: shown as a button.
@@ -1145,6 +1166,8 @@ fn view(s: &State) -> View {
                     | "ds_lightbar"
                     | "haptics_gain"
             ) || o.key.starts_with("panel_")
+                || super::lighting::live(o.key)
+                || super::lighting::locked(o.key)
                 || (o.key == "ds_haptics" && crate::modules::gameinput::dualsense_haptics_live())
             {
                 Vec::new()
