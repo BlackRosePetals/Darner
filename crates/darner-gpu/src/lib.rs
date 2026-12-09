@@ -128,6 +128,10 @@ mod mirror;
 mod lighting_passes;
 mod program_text;
 mod rt_mode;
+/// F1 > Picture > GPU (`DARNER_ADAPTER`, Darner's).
+pub mod adapter;
+/// F1 > Picture > Texture LOD bias (`DARNER_MIP_BIAS`, Darner's).
+pub mod mip_bias;
 mod sampler;
 pub mod shader_cache;
 pub mod shader_replace;

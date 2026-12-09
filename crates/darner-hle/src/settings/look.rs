@@ -101,14 +101,32 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
     // generation, display and info, stats panel, controls, tools.
     (
         "look.tab.picture",
+        // Darner's Picture rows in Darner's order (`super::picture`): PRESETS (the
+        // base's reversible performance preset beside it), RESOLUTION, CONSOLE, ASPECT
+        // RATIO, DLSS, FRAME RATE CAP, REFLEX, GPU, DLSS MODEL, SHARPEN AMOUNT,
+        // SHARPENER, TEXTURE LOD BIAS; the base's own beside the Darner row
+        // nearest them.
         &[
-            ("look.section.output", &["*console", "resolution", "+stretch", "frame_rate", "reflex"]),
-            ("look.section.upscaler", &["upscaler", "scaling_mode", "upscaler_mode", "+dlss_preset", "upscaler_sharpening"]),
-            ("look.section.detail", &["taa", "+graphics_preset"]),
+            ("look.section.presets", &["+picture_preset", "+graphics_preset"]),
+            (
+                "look.section.output",
+                &["resolution", "*console", "+aspect_ratio", "+stretch", "upscaler", "upscaler_mode", "scaling_mode", "frame_rate", "reflex", "+adapter"],
+            ),
+            ("look.section.upscaler", &["+dlss_preset", "upscaler_sharpening", "+sharpener"]),
+            ("look.section.detail", &["+mip_bias", "taa"]),
             ("look.section.ray_tracing", &["+ray_tracing", "+hw_rt_host", "+hw_rt_positions", "+hw_rt_compact"]),
         ],
     ),
-    ("look.tab.effects", &[("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"])]),
+    (
+        "look.tab.effects",
+        &[
+            (
+                "look.section.effects",
+                &["+vignette", "+aim_vignette", "+screen_gradient", "+screen_overlay", "+lens_flare", "+depth_of_field", "+weather"],
+            ),
+            ("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"]),
+        ],
+    ),
     (
         "look.tab.lighting",
         &[(
@@ -515,7 +533,9 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
             let now = super::extra::asked().or(super::extra::heap().flatten());
             Some((super::extra::HEAPS.len(), super::extra::HEAPS.iter().position(|&mb| Some(mb) == now).unwrap_or(0)))
         }
-        Item::Start(i) if !super::extra::fixed(i) && waiting(i).is_none() => Some((super::extra::STARTS[i].values.len(), super::extra::current(s, i))),
+        // (PRESETS is stepped and applied by its own keys.)
+        Item::Start(i) if super::picture::is_preset(i) => None,
+        Item::Start(i) if !super::extra::fixed(i) && waiting(i).is_none() => Some((super::extra::STARTS[i].values.len(), super::picture::current(s, i))),
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
@@ -553,6 +573,8 @@ fn set_to(s: &mut State, item: Item, to: usize) {
         Item::Start(i) => {
             if super::extra::current(s, i) != to {
                 super::extra::set(s, i, to);
+                let o = &super::extra::STARTS[i];
+                super::picture::after_set(o.key, o.values[to].0);
             }
         }
         Item::See => menu::set_see(s, menu::SEES[to]),
@@ -862,6 +884,16 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                     super::extra::restore_performance_preset(s);
                 }
             }
+            Some(&Item::Start(i)) if super::picture::is_preset(i) => {
+                if act & RESET != 0 {
+                    super::picture::reset_preset(s);
+                } else if act & CONFIRM != 0 {
+                    let at = super::picture::current(s, i);
+                    super::picture::apply_preset(s, i, at);
+                } else {
+                    super::picture::step_preset(s, i, back);
+                }
+            }
             Some(&Item::Start(i)) if super::extra::fixed(i) => {
                 s.menu.note = Some(t("look.start.fixed").to_owned());
             }
@@ -874,6 +906,8 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                 let now = super::extra::current(s, i);
                 let to = if act & RESET != 0 { 0 } else if back { (now + n - 1) % n } else { (now + 1) % n };
                 super::extra::set(s, i, to);
+                let o = &super::extra::STARTS[i];
+                super::picture::after_set(o.key, o.values[to].0);
             }
             Some(Item::See) => {
                 let now = menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(2);
@@ -1197,9 +1231,9 @@ fn view(s: &State) -> View {
                 }
                 Item::Start(i) => {
                     let o = &super::extra::STARTS[i];
-                    let at = super::extra::current(s, i);
+                    let at = super::picture::current(s, i);
                     let fixed = super::extra::fixed(i);
-                    let values: Vec<String> = o.values.iter().map(|v| super::extra::name(v.1).to_owned()).collect();
+                    let values: Vec<String> = o.values.iter().map(|v| super::picture::value_name(o.key, v.0, v.1)).collect();
                     let off_on = o.values.len() == 2 && o.values.iter().all(|v| v.1.starts_with("menu.choice.o"));
                     Line::Row {
                         label: t(&format!("look.start.{}.label", o.key)).to_owned(),
@@ -1383,8 +1417,8 @@ fn view(s: &State) -> View {
         }
         Some(&Item::Start(i)) => {
             let o = &super::extra::STARTS[i];
-            let at = super::extra::current(s, i);
-            let mut notes = if matches!(
+            let at = super::picture::current(s, i);
+            let mut notes = if super::picture::live(o.key) || matches!(
                 o.key,
                 "display_mode"
                     | "graphics_preset"
@@ -1422,7 +1456,7 @@ fn view(s: &State) -> View {
             (
                 t(&format!("look.start.{}.label", o.key)).to_owned(),
                 t(&format!("look.start.{}.about", o.key)).to_owned(),
-                o.values.iter().enumerate().map(|(j, v)| (super::extra::name(v.1).to_owned(), j == at)).collect(),
+                o.values.iter().enumerate().map(|(j, v)| (super::picture::value_name(o.key, v.0, v.1), j == at)).collect(),
                 notes,
             )
         }

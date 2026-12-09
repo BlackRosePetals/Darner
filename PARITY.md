@@ -49,18 +49,24 @@ Rows shown dimmed, with a note saying why:
 - Lighting > Repainted textures: not in this build yet. Darner looks at textures on a schedule; this base looks at a texture when its memory changes, so the row has nothing to drive
 - Every row of Frame generation and Display and info (CARRY.md lists each and whose code it drives)
 
+Picture and Screen effects (F1 > Picture, F1 > Screen effects; `settings/picture.rs`, `apps/darner/src/picture.rs`), in Darner's order and with Darner's names:
+- PRESETS: Darner's six presets on the base's rows (console, resolution, upscaler mode, texture detail) and on the Lighting rows where those are in (`DARNER_MENU_RT`, `DARNER_AMBIENT`, `DARNER_AMBIENT_SPECULAR`, `DARNER_AMBIENT_AIR`). Left and right show one, Enter applies it. The base's Performance preset stays beside it (another feature: reversible, upscaler and textures only).
+- Resolution (the base's resolution row covers Darner's Series X, Series S and picture size rows), console, aspect ratio (`DARNER_ASPECT`, through the base's native output profile), DLSS/FSR4 mode (the base's upscaler and upscaler mode), frame rate cap (the base's: 30/40/60, the title's own cap), NVIDIA Reflex (the base's, default on), GPU (`DARNER_ADAPTER`), DLSS model, sharpen amount (the base's upscaler sharpening, 0 to 1), sharpener NIS/CAS (`DARNER_SHARPENER`), texture LOD bias (`DARNER_MIP_BIAS`).
+- Screen effects: vignette, dark screen edges, screen overlay and depth of field (shader patterns at translation), aim and speed vignette and lens flare (title patches), weather (`DARNER_WEATHER=classic`). All effects off by default, as Darner ships them.
+
+Shown dimmed, with a note, because their feature is not in this build:
+- RT build (hardware), RT hit triangles (HW), RT compaction (HW): the base always builds the title's ray-tracing structures its own way (positions kept and compaction when the title asks), so Darner's three choices have nothing to choose between.
+- Repainted textures (Lighting): Darner's look-again schedule for textures the title repaints is not in the base.
+
 The rows below drive code the base does not have yet. Each one comes with its feature's port (see CARRY.md) and is not shown until then, so the menu has no rows that do nothing.
 
 | Darner tab | Rows waiting for their feature |
 |---|---|
-| Picture | Resolution per console and picture size, aspect ratio, GPU choice, sharpener (NIS/CAS), texture LOD bias |
-| Screen effects | Vignette, aim and speed vignette, dark screen edges, screen overlay, lens flare, depth of field, weather |
 | Lighting | none (see below) |
 | Memory | Shown dimmed, with the reason in their help (CARRY.md, Memory tab): card reads game memory (needs Darner's in-place heaps), soft views (always on in effect: the page-mapping copies never run here), texture pass budget (no per-frame texture pass here). ReBAR's test switches beyond the row (advanced). In and working: video memory limit, skip big copy-backs, ReBAR, texture no wait, texture quality (the base's texture detail), RAM trim, free idle pipelines, keep audio in RAM, the small-card guard and Series S on 8 GB cards |
 | Stats panel | none: Darner's own panel (its look, `overlay/dfont.rs` + `overlay/dstats.rs`, from Darner's `host/font.rs` and `host/panel.rs`) with every part (FPS, console and build, picture, GPU, memory, CPU, PC specs, history graphs, cost), the frame bar with a line for each of its parts, and the card's memory bar by the base's pools. Left out: the mouse on a bar part (every part has its own line instead), the start notice and the advisor (F2). |
 | Controls | none: every Darner Controls row is in (see the list above) |
 | Advanced (for tests) | Tab in (last, after Tools). Working: early depth test, card compares from, recording threads (the base's added threads), rain fog fix, record set guard, step over game checks. Shown dimmed, waiting for Darner's renderer parts (see below): relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, constants heap in place, thin lists, join parts, async submit, narrow bake waits |
-| Presets | Darner's PRESETS row (sets the preset rows at once) |
 
 ### Advanced rows shown dimmed: what each waits for
 

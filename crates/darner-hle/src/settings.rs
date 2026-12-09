@@ -24,6 +24,7 @@ mod file;
 mod lighting;
 mod look;
 mod menu;
+mod picture;
 mod share;
 mod tools;
 

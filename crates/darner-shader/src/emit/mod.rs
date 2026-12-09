@@ -111,6 +111,7 @@ pub mod host;
 mod lower;
 mod made;
 mod own_bits;
+mod postfx;
 mod rect;
 mod sampler;
 mod shader;
@@ -122,6 +123,7 @@ use crate::dxbc::{Container, FourCC};
 use crate::native::{HwStage, NativeProgram, RootType};
 use crate::{ShaderError, io, ir, resource, structure};
 
+pub use postfx::{Strips, postfx_asked, postfx_key, postfx_strips_for, with_postfx_strips};
 pub use sampler::StaticSampler;
 pub use lower::{host_float_bits, host_nvidia, host_uses_wave32, set_host_max_wave, set_host_nvidia};
 pub use rect::rect_list_gs;
@@ -356,7 +358,9 @@ pub struct UserData {
 pub fn translate(container: &[u8]) -> Result<HostShader, ShaderError> {
     let _zone = darner_tracy::zone!("shader: translate");
     let c = Container::parse(container)?;
-    let native = translated_program(&c)?;
+    let mut native = translated_program(&c)?;
+    // The PostFX effects F1 leaves out, as this thread is asked ([`with_postfx_strips`]).
+    postfx::apply(&mut native);
     let p = crate::spill::build(&native)?;
     // Host ray queries in place of listed structure walks ([`sites`]); as before if that
     // form does not translate.

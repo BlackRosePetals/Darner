@@ -213,7 +213,9 @@ pub fn run(
     darner_hle::settings::load(darner_hle::runtime::title().settings_file());
     if let Some(res) = darner_hle::settings::requested_resolution() {
         let series_s = matches!(console, Console::SeriesS);
-        if matches!(res, (3440, 1440) | (5120, 1440)) {
+        // F1 > Picture > Aspect ratio on the Series X 2560x1440 picture (`crate::picture`).
+        let res = crate::picture::with_aspect(res, series_s);
+        if crate::picture::native_profile(res) {
             let legacy = if darner_hle::modules::d3d12x::virtual_hud() {
                 anyhow::ensure!(!series_s, "experimental virtual HUD requires Series X");
                 let size = darner_hle::modules::d3d12x::selected_virtual_size(res)
@@ -278,6 +280,12 @@ pub fn run(
     // `DARNER_RECORD_GUARD=0` (on by default; F1 > Advanced): the title's record
     // sets kept from passing their 16-bit capacity (`record_guard`).
     crate::record_guard::install(&hash, image.base());
+    // F1 > Screen effects: aim and speed vignette, lens flare, weather (`crate::picture`).
+    // SAFETY: the mapped title image; no title thread runs yet.
+    #[cfg(windows)]
+    unsafe {
+        crate::picture::title_patches(image.base(), image.info().size_of_image as usize)
+    };
     // The mouse on the world map (build 1.0.2.1 only), before the title runs.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { darner_hle::mapmouse::install(image.base()) };
@@ -1192,6 +1200,8 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
         unsafe { std::env::set_var("DARNER_TEXTURE_DETAIL", levels) };
         println!("settings       DARNER_TEXTURE_QUALITY: DARNER_TEXTURE_DETAIL={levels}");
     }
+    // F1 > Picture and Screen effects: Darner's rows (`crate::picture`).
+    crate::picture::menu_choices(&value);
     let budget = |key: &str| value(key).and_then(|v| crate::parse_budget_mb(&v).ok());
     // The card's budget: the command line's, else Darner's `DARNER_VRAM_BUDGET_MB`
     // (at least 2048), else F1 > Memory > VRAM limit.

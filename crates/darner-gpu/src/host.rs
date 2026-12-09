@@ -3347,11 +3347,31 @@ fn the_card_line_names_the_card_its_driver_and_its_memory() {
 unsafe fn create_host_device() -> windows::core::Result<ID3D12Device> {
     let mut last_err: Option<windows::core::Error> = None;
     if let Ok(factory) = unsafe { CreateDXGIFactory2::<IDXGIFactory6>(DXGI_CREATE_FACTORY_FLAGS(0)) } {
-        let mut idx = 0u32;
+        // The card F1 > Picture > GPU names (`DARNER_ADAPTER`) first, then this order (`crate::adapter`).
+        let mut found: Vec<IDXGIAdapter1> = Vec::new();
         while let Ok(adapter) = unsafe {
-            factory.EnumAdapterByGpuPreference::<IDXGIAdapter1>(idx, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE)
+            factory.EnumAdapterByGpuPreference::<IDXGIAdapter1>(found.len() as u32, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE)
         } {
-            idx += 1;
+            found.push(adapter);
+        }
+        let named = crate::adapter::named();
+        let names: Vec<String> = found
+            .iter()
+            .map(|a| {
+                unsafe { a.GetDesc1() }.map_or_else(
+                    |_| String::new(),
+                    |d| String::from_utf16_lossy(&d.Description[..d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len())]),
+                )
+            })
+            .collect();
+        if let Some(n) = &named
+            && !names.iter().any(|name| crate::adapter::matches(name, n))
+        {
+            tracing::warn!("host device: no card's name holds DARNER_ADAPTER=\"{n}\"; the usual order is taken");
+        }
+        for i in crate::adapter::ordered(&names, named.as_deref()) {
+            let adapter = found[i].clone();
+            let idx = i as u32 + 1;
             let desc = unsafe { adapter.GetDesc1() }.ok();
             if let Some(ref d) = desc
                 && (d.Flags & (DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32)) != 0
