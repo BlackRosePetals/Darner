@@ -141,7 +141,7 @@ mod tests {
         let mut walk = [0u16; 4];
         while out.len() < len {
             let r = rng.next();
-            if r % 8 == 0 {
+            if r.is_multiple_of(8) {
                 out.extend(std::iter::repeat_n(0u8, (r >> 8) as usize % 64));
             }
             for (i, w) in walk.iter_mut().enumerate() {
@@ -160,7 +160,7 @@ mod tests {
         while out.len() < len {
             let r = rng.next();
             let run = 16 + (r >> 32) as usize % 4096;
-            if r % 3 == 0 && out.len() > run {
+            if r.is_multiple_of(3) && out.len() > run {
                 let from = out.len() - run;
                 out.extend_from_within(from..from + run);
             } else {
