@@ -53,5 +53,23 @@ The rows below drive code the base does not have yet. Each one comes with its fe
 | Stats panel | none: Darner's own panel (its look, `overlay/dfont.rs` + `overlay/dstats.rs`, from Darner's `host/font.rs` and `host/panel.rs`) with every part (FPS, console and build, picture, GPU, memory, CPU, PC specs, history graphs, cost), the frame bar with a line for each of its parts, and the card's memory bar by the base's pools. Left out: the mouse on a bar part (every part has its own line instead), the start notice and the advisor (F2). |
 | Controls | Mouse capture, MNK switch, map key speed, English keyboard, direct mouse aim, other controllers (SDL), Stadia controller |
 | Tools | Darner and shader cache folders, reset, export and import game saves, auto-detect again, zip logs (preload shaders, preload workers and clear shader cache are in, under Tools > Shaders) |
-| Advanced (for tests) | Early depth test, relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, card compares from, constants heap in place, thin lists, join parts, async submit, recording threads, narrow bake waits, rain fog fix, record set guard, step over game checks |
+| Advanced (for tests) | Tab in (last, after Tools). Working: early depth test, card compares from, recording threads (the base's added threads), rain fog fix, record set guard, step over game checks. Shown dimmed, waiting for Darner's renderer parts (see below): relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, constants heap in place, thin lists, join parts, async submit, narrow bake waits |
 | Presets | Darner's PRESETS row (sets the preset rows at once) |
+
+### Advanced rows shown dimmed: what each waits for
+
+Each needs a part of Darner's renderer the base does not have; none is within reach of one port, so the rows are in the tab, dimmed, with a note, and cannot be changed (their variables are not read):
+
+| Row (variable, Darner's default) | Darner's code | What it depends on |
+|---|---|---|
+| Relay (`DARNER_RELAY`, 2) | `shadow.rs` `relay()`, `host.rs` `relay_exact` and the relay's fetches (Darner's `shadow.rs` is 18,727 lines against the base's 5,624, `host.rs` 27,698 against 19,742) | the submission relay: the title's lists sent from a thread of Darner's |
+| Card steps (`DARNER_CARD_STEPS`, 2) | `host/card_steps.rs`, 4,921 lines | the relay's exact wait (`relay_exact`), Darner's flights and landing |
+| Constants after placed copies (`DARNER_PLACED_FILLS`, off) | in `host/card_steps.rs` | card steps |
+| Narrow GPU barriers (`DARNER_NARROW_BARRIERS`, off) | `host/place.rs`, 1,197 lines | copies done on the card at their place in the list (`DARNER_COPIES_IN_PLACE`), `gpuskip`, `barstat`, `marks` |
+| Indirect batch (`DARNER_INDIRECT_BATCH`, 2) | `draw.rs` `batches` and the batched clamps (Darner's `draw.rs` 14,178 lines against 8,509; `indirect.rs`) | Darner's clamp passes and `HostList::batch_written` |
+| Constants heap in place (`DARNER_PORT_CONSTANTS`, auto) | `port.rs` (531), `inplace.rs`, `darner-hle` `xmem.rs` | the renderer port (`ported_core_*`, 7 files) |
+| Thin lists (`DARNER_THIN`, on) | `list/thin.rs`, 1,904 lines | the line of submissions (`queue/behind.rs`, 1,806 lines) |
+| Join parts (`DARNER_JOIN_PARTS`, 8) | `host.rs` `joins` | the line of submissions and `ahead_of_writes` |
+| Async submit (`DARNER_ASYNC_SUBMIT`, off) | `queue/behind.rs` | the relay and lists cut at their waits |
+| Narrow bake waits (`DARNER_BAKE_FLUSH_NARROW`, on) | `host/settlers.rs` (368), `draw.rs` `flush_for_bake` | texture uploads ahead of use and their slot flips (`DARNER_UPLOAD_AHEAD`), which the base lacks |
+

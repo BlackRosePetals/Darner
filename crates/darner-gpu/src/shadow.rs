@@ -259,7 +259,28 @@ pub(crate) static MERGE_SETTLES: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 
 /// in all ([`CARD_MOST`]; it was 16 and 512): the shader writes of the
 /// smaller buffers are then found by the card's hashes too, and with that
 /// the first room's walls were drawn in every run.
+/// `DARNER_CARD_BUFFERS_MIN_KB` (Darner's switch, F1 > Advanced > Card
+/// compares from) moves it ([`card_least`]).
 const CARD_LEAST: u64 = 1 << 20;
+
+/// The smallest title buffer whose copy goes to the card's memory, in bytes:
+/// [`CARD_LEAST`], or `DARNER_CARD_BUFFERS_MIN_KB` KiB when that is a number
+/// above 0 (64 is every title buffer: the copies are whole 64 KiB pieces).
+/// Copies under 1 MiB are nearly all there are and few bytes; in the PC's
+/// memory every load, store and atomic a shader does on them crosses the bus.
+/// The base's default stays 1 MiB (Darner's launcher sets 64).
+fn card_least() -> u64 {
+    static LEAST: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *LEAST.get_or_init(|| card_least_of(std::env::var("DARNER_CARD_BUFFERS_MIN_KB").ok().as_deref()))
+}
+
+/// [`card_least`] for the variable's value.
+fn card_least_of(kib: Option<&str>) -> u64 {
+    match kib.and_then(|v| v.trim().parse::<u64>().ok()) {
+        Some(kib) if kib > 0 && kib < 1 << 20 => kib << 10,
+        _ => CARD_LEAST,
+    }
+}
 /// The most bytes of copies in the card's memory (their "before" twins not
 /// counted: a copy shaders write takes its size twice).
 const CARD_MOST: u64 = 1024 << 20;
@@ -300,7 +321,7 @@ pub(crate) fn card_hash_bytes(size: u64) -> u64 {
 /// and below 1 GiB (the compare counts in 32 bits), and the
 /// host has what it takes (`Host::card_ready`).
 fn card_for(size: u64) -> Option<ID3D12Resource> {
-    let (least, most) = (CARD_LEAST, CARD_MOST);
+    let (least, most) = (card_least(), CARD_MOST);
     if size < least || size >= 1 << 30 {
         return None;
     }
@@ -1624,7 +1645,7 @@ impl Drop for Shadow {
                 TAKEN_LIVE[0].fetch_sub(1, Ordering::Relaxed);
                 TAKEN_LIVE[1].fetch_sub(self.len.next_multiple_of(1 << 16), Ordering::Relaxed);
             }
-        } else if self.card.is_none() && !window && !self.mapped && self.len.next_multiple_of(1 << 16) < CARD_LEAST {
+        } else if self.card.is_none() && !window && !self.mapped && self.len.next_multiple_of(1 << 16) < card_least() {
             SMALL[0].fetch_sub(1, Ordering::Relaxed);
         }
         if let Some(card) = &mut self.card {
@@ -4609,7 +4630,7 @@ fn windows_in_heaps() -> (u64, u64) {
 
 /// Small copies asked for this frame, by placement ([`SMALL`]).
 fn note_small(shadow: &Shadow) {
-    if !shadow.owned && !shadow.mapped && shadow.len.next_multiple_of(1 << 16) < CARD_LEAST {
+    if !shadow.owned && !shadow.mapped && shadow.len.next_multiple_of(1 << 16) < card_least() {
         // Read first: most asks find it noted (a store each time made
         // every binding thread write the copy's line).
         let frame = crate::frame::current();
@@ -5066,7 +5087,7 @@ fn mirrored(start: u64, len: u64) -> Option<Shadow> {
     }
     let mut shadow = Shadow::new(buffer, data, gpu, start, len);
     // A small one in the PC's memory alone: counted alive until its drop.
-    if card.is_none() && size < CARD_LEAST {
+    if card.is_none() && size < card_least() {
         SMALL[0].fetch_add(1, Ordering::Relaxed);
     }
     shadow.card = card;
@@ -5332,6 +5353,18 @@ pub(crate) fn near(va: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `DARNER_CARD_BUFFERS_MIN_KB` moves the least size of a card copy;
+    /// unset, 0 or not a number keeps the base's 1 MiB.
+    #[test]
+    fn card_copies_start_at_the_asked_kib() {
+        assert_eq!(card_least_of(None), 1 << 20);
+        assert_eq!(card_least_of(Some("")), 1 << 20);
+        assert_eq!(card_least_of(Some("0")), 1 << 20);
+        assert_eq!(card_least_of(Some("lots")), 1 << 20);
+        assert_eq!(card_least_of(Some("64")), 64 << 10);
+        assert_eq!(card_least_of(Some(" 1024 ")), 1 << 20);
+    }
 
     #[test]
     fn snapshot_pool_caps_at_kept_and_rejects_oversized_single_buffers() {

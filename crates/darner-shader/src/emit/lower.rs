@@ -2814,7 +2814,8 @@ impl<'a> Lower<'a> {
                 half: false,
             });
         }
-        if !quad_mask && early_depth(&x.native.io, &x.outputs) {
+        // (`DARNER_EARLY_DEPTH=0` takes it away, for tests: `super::early_depth_on`.)
+        if !quad_mask && super::early_depth_on() && early_depth(&x.native.io, &x.outputs) {
             s.flags |= flags::EARLY_DEPTH;
         }
         s.ordered_views = super::by_hash::current_lowering().ordered_views;

@@ -22,6 +22,7 @@ mod preload;
 mod preload_gate;
 mod preload_resume;
 mod preload_scope;
+mod record_guard;
 mod run;
 mod shader;
 mod subrender;

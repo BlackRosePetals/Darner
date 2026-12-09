@@ -174,6 +174,33 @@ pub fn loop_report() -> bool {
     })
 }
 
+/// `DARNER_EARLY_DEPTH` (F1 > Advanced > Early depth test): whether a pixel
+/// program whose console code tests depth and stencil before it runs gets
+/// D3D12's early depth-stencil test too (`lower::early_depth`). On unless
+/// `0`, as Darner ships it (its launcher sets `1`). Off, the host tests
+/// after the program wherever it writes to unordered views or discards, and
+/// those writes land for pixels the test then rejects: for tests only. Part
+/// of the translation: the shader cache keys on it ([`crate::SWITCHES`]).
+pub fn early_depth_on() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| early_depth_from(std::env::var("DARNER_EARLY_DEPTH").ok().as_deref()))
+}
+
+/// [`early_depth_on`] for the variable's value: on unless it is `0`.
+fn early_depth_from(value: Option<&str>) -> bool {
+    value.map(str::trim) != Some("0")
+}
+
+#[cfg(test)]
+#[test]
+fn early_depth_is_on_unless_0() {
+    assert!(early_depth_from(None));
+    assert!(early_depth_from(Some("1")));
+    assert!(early_depth_from(Some("")));
+    assert!(!early_depth_from(Some("0")));
+    assert!(!early_depth_from(Some(" 0 ")));
+}
+
 /// The clean-up passes that run over a translated program before it is
 /// written (`bitcode::opt`): a set of that module's pass bits. Every pass
 /// is exact, so the switch is for telling a translator fault from a

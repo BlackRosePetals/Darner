@@ -48,6 +48,8 @@ pub const PRELOAD_WORKERS: &[(&str, &str)] = &[
     ("32", "32"),
 ];
 const ON_OFF: &[(&str, &str)] = &[("1", "menu.choice.on"), ("0", "menu.choice.off")];
+/// Darner's stages of a renderer switch (F1 > Advanced): 2 first, its default.
+const STAGES: &[(&str, &str)] = &[("2", "2"), ("1", "1"), ("0", "look.advanced.stage_off")];
 
 /// Every start option, by its key in `LAYOUT` (`+key`).
 pub(super) const STARTS: &[Start] = &[
@@ -239,6 +241,36 @@ pub(super) const STARTS: &[Start] = &[
         ],
         first: None,
     },
+    // Darner's F1 > Advanced (for tests), in its order; `super::advanced` says
+    // which work in this build and which wait for their feature (dimmed).
+    Start { key: "early_depth", store: Store::Menu, values: ON_OFF, first: Some("DARNER_EARLY_DEPTH") },
+    Start { key: "relay", store: Store::Menu, values: STAGES, first: Some("DARNER_RELAY") },
+    Start { key: "card_steps", store: Store::Menu, values: STAGES, first: Some("DARNER_CARD_STEPS") },
+    Start { key: "placed_fills", store: Store::Menu, values: OFF_ON, first: Some("DARNER_PLACED_FILLS") },
+    Start { key: "narrow_barriers", store: Store::Menu, values: OFF_ON, first: Some("DARNER_NARROW_BARRIERS") },
+    Start { key: "indirect_batch", store: Store::Menu, values: STAGES, first: Some("DARNER_INDIRECT_BATCH") },
+    // The base's card copies start at 1 MiB: its default stays (Darner's launcher sets 64).
+    Start { key: "card_buffers_min_kb", store: Store::Menu, values: &[("1024", "1024"), ("64", "64")], first: Some("DARNER_CARD_BUFFERS_MIN_KB") },
+    Start {
+        key: "port_constants",
+        store: Store::Menu,
+        values: &[("", "menu.choice.auto"), ("0", "menu.choice.off"), ("1", "menu.choice.on")],
+        first: Some("DARNER_PORT_CONSTANTS"),
+    },
+    Start { key: "thin", store: Store::Menu, values: ON_OFF, first: Some("DARNER_THIN") },
+    Start { key: "join_parts", store: Store::Menu, values: &[("8", "8"), ("1", "look.advanced.join_parts_off")], first: Some("DARNER_JOIN_PARTS") },
+    Start { key: "async_submit", store: Store::Menu, values: OFF_ON, first: Some("DARNER_ASYNC_SUBMIT") },
+    // The base's added recording threads: its default (the most the build allows) stays.
+    Start {
+        key: "recording_threads",
+        store: Store::Menu,
+        values: &[("", "look.advanced.threads_most"), ("title", "look.advanced.threads_title"), ("6", "6"), ("7", "7"), ("8", "8")],
+        first: Some("DARNER_RECORDING_THREADS"),
+    },
+    Start { key: "bake_flush_narrow", store: Store::Menu, values: ON_OFF, first: Some("DARNER_BAKE_FLUSH_NARROW") },
+    Start { key: "rain_range", store: Store::Menu, values: ON_OFF, first: Some("DARNER_RAIN_RANGE") },
+    Start { key: "record_guard", store: Store::Menu, values: ON_OFF, first: Some("DARNER_RECORD_GUARD") },
+    Start { key: "skip_title_asserts", store: Store::Menu, values: OFF_ON, first: Some("DARNER_SKIP_TITLE_ASSERTS") },
 ];
 
 pub(super) fn start(key: &str) -> Option<usize> {

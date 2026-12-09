@@ -2417,6 +2417,22 @@ extern "system" fn rain_height_range_read() -> usize {
     darner_hle::rainrange::read()
 }
 
+/// Whether `DARNER_RAIN_RANGE` (its value) leaves the rain height range as
+/// the title has it: `0` does; on otherwise, as Darner ships it.
+fn rain_range_off(value: Option<&str>) -> bool {
+    value.is_some_and(|v| v.trim() == "0")
+}
+
+#[cfg(test)]
+#[test]
+fn the_rain_range_fix_is_on_unless_0() {
+    assert!(!rain_range_off(None));
+    assert!(!rain_range_off(Some("1")));
+    assert!(!rain_range_off(Some("")));
+    assert!(rain_range_off(Some("0")));
+    assert!(rain_range_off(Some(" 0")));
+}
+
 /// Detours the rain collision phase's prepare and retargets the height
 /// map build's two reads of the phase's height range in the image at
 /// `base`, if it is a build we have them for: the build then turns a
@@ -2425,6 +2441,11 @@ extern "system" fn rain_height_range_read() -> usize {
 /// Call before the title runs.
 pub fn rain_height_range(blake3_hex: &str, base: usize) {
     const WITHOUT: &str = "the height map's build reads the range as the tick leaves it (heights off for a frame when it changes)";
+    // `DARNER_RAIN_RANGE=0` (F1 > Advanced > Rain fog fix off): the title's code as it is.
+    if rain_range_off(std::env::var("DARNER_RAIN_RANGE").ok().as_deref()) {
+        tracing::info!("hook: rain height range left as the title has it (DARNER_RAIN_RANGE=0)");
+        return;
+    }
     let Some(r) = darner_game::hooks::hooks(blake3_hex).and_then(|h| h.rain_height_range.as_ref()) else {
         tracing::warn!("hook: none for this build (rain height range): {WITHOUT}");
         return;
