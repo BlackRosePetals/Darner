@@ -133,6 +133,12 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
 /// The untested options' tabs, by their keys.
 const UNTESTED_TABS: [&str; 4] = ["look.tab.quality", "look.tab.shadows", "look.tab.textures", "look.tab.water"];
 
+/// The Darner tab each group of untested options sits in (as [`UNTESTED_TABS`]): the
+/// title's quality settings under Picture, its shadows and water under Lighting, its
+/// textures under Memory (where Darner keeps texture quality), each a section of its own
+/// named by the group.
+const UNTESTED_INTO: [&str; 4] = ["look.tab.picture", "look.tab.lighting", "look.tab.memory", "look.tab.lighting"];
+
 fn untested_tab(key: &str) -> usize {
     if key.contains("shadow") || key.starts_with("rt_") {
         1
@@ -224,8 +230,11 @@ fn tabs(s: &State) -> Vec<Tab> {
             untested[untested_tab(opt.def.key)].push(Item::Opt(o));
         }
     }
-    for (name, items) in UNTESTED_TABS.iter().zip(untested) {
-        tabs.push(Tab { name, sections: vec![Section { title: "look.section.untested", items }] });
+    for ((title, into), items) in UNTESTED_TABS.iter().zip(UNTESTED_INTO).zip(untested) {
+        match tabs.iter_mut().find(|t| t.name == into) {
+            Some(tab) => tab.sections.push(Section { title, items }),
+            None => tabs.push(Tab { name: title, sections: vec![Section { title, items }] }),
+        }
     }
     // What the menu does (restart, preload, export...): buttons under the list on every tab,
     // as Darner shows its actions, and in no section of their own.
@@ -1000,7 +1009,8 @@ fn view(s: &State) -> View {
         }
         None => (String::new(), String::new(), Vec::new(), Vec::new()),
     };
-    if tabs[tab].sections.iter().any(|s| s.title == "look.section.untested") {
+    // An untested option of the title's: its effect here is not known.
+    if matches!(list.get(at), Some(&Item::Opt(o)) if s.opts[o].def.page == Page::Untested) {
         notes.push(format!("\t{}", t("menu.page_about.untested")));
     }
     let foot_note = match &s.menu.note {

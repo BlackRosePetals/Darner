@@ -29,7 +29,7 @@ The F1 menu now opens with F1 (F10 still works) and is drawn as Darner draws it 
 - Controls
 - Tools
 
-The base's own extra rows sit in the matching tab: DualSense trigger strength, light bar, haptics, haptics gain, settings export and import, and the base's title settings. F3 shows or hides the stats panel.
+Every setting of the base's own F10 panel is in the F1 menu too, in Darner's tab: its title options of unknown effect ("untested") are no tabs of their own any more but sections in Darner's tabs (quality under Picture, shadows and water under Lighting, textures under Memory), with the note that their effect is not known. The base's own extra rows sit in the matching tab: DualSense trigger strength, light bar, haptics, haptics gain, settings export and import, and the base's title settings. F3 shows or hides the stats panel.
 
 Rows added from Darner because their code is in the base:
 - DLSS model
