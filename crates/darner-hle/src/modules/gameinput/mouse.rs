@@ -2647,6 +2647,16 @@ pub fn handle_window_message(
 
     reconcile_thread_cursor();
 
+    // The wheel scrolls F1 whatever the input mode (with mouse and keyboard off the window's
+    // messages go no further than below).
+    if message == wm::WM_MOUSEWHEEL
+        && crate::settings::is_open()
+        && !hwnd.is_null()
+        && unsafe { wm::GetForegroundWindow() } == hwnd
+    {
+        MENU_WHEEL.fetch_add(i32::from(((wparam >> 16) as u16) as i16), Ordering::Relaxed);
+        return false;
+    }
     if menu_arrow(message, lparam, crate::settings::is_open()) {
         // SAFETY: the system's own arrow; setting the pointer for this window's message.
         unsafe { wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)) };

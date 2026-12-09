@@ -33,6 +33,10 @@ pub(super) struct Place {
     pub(super) pad: bool,
     /// The left mouse button was down at the last poll (a click is its press).
     mouse_down: bool,
+    /// Where the mouse was at the last poll: hover picks a row only when it moved.
+    last_cursor: Option<(u32, u32)>,
+    /// The tab under the mouse (lit).
+    hover_tab: Option<usize>,
 }
 
 /// A row of a tab: an option (an index into the state's) or the menu's style.
@@ -652,9 +656,53 @@ pub(super) fn mouse(s: &mut State) -> bool {
         }
         changed = true;
     }
-    if clicked && let Some(hit) = cursor_on_output().and_then(dmenu::hit_at) {
+    let point = cursor_on_output();
+    if hover(s, point) {
+        changed = true;
+    }
+    if clicked && let Some(hit) = point.and_then(dmenu::hit_at) {
         click(s, hit);
         changed = true;
+    }
+    changed
+}
+
+/// The place among the tab's rows of line `row` of the painted list: the lines before it that
+/// are rows.
+fn row_item(s: &State, row: usize) -> usize {
+    let v = view(s);
+    v.lines[..row.min(v.lines.len())].iter().filter(|l| !matches!(l, Line::Heading(_))).count()
+}
+
+/// The mouse moved to `point` (none: off the box): the row under it is picked, its value left
+/// as it is, and the tab under it lit, as Darner's menu does on hover. True if anything changed.
+fn hover(s: &mut State, point: Option<(u32, u32)>) -> bool {
+    let hit = point.and_then(dmenu::hit_at);
+    let tab = match hit {
+        Some(dmenu::Hit::Tab(tab)) => Some(tab),
+        _ => None,
+    };
+    let mut changed = s.menu.look.hover_tab != tab;
+    s.menu.look.hover_tab = tab;
+    if point == s.menu.look.last_cursor {
+        return changed;
+    }
+    s.menu.look.last_cursor = point;
+    if let Some(dmenu::Hit::Row { row, .. }) = hit
+        && s.menu.look.choosing.is_none()
+        && !s.menu.look.ask_reset
+    {
+        let item = row_item(s, row);
+        let tab = s.menu.look.tab;
+        if s.menu.look.row.len() <= tab {
+            s.menu.look.row.resize(tab + 1, 0);
+        }
+        if s.menu.look.row[tab] != item {
+            s.menu.look.row[tab] = item;
+            // A restart's "press again" stands only on the row that said it.
+            s.menu.note = None;
+            changed = true;
+        }
     }
     changed
 }
@@ -669,9 +717,7 @@ fn click(s: &mut State, hit: dmenu::Hit) {
             s.menu.note = None;
         }
         dmenu::Hit::Row { row, back } => {
-            let v = view(s);
-            // The row's place among the tab's rows: the lines before it that are rows.
-            let item = v.lines[..row.min(v.lines.len())].iter().filter(|l| !matches!(l, Line::Heading(_))).count();
+            let item = row_item(s, row);
             let tab = s.menu.look.tab;
             let action = tabs(s).get(tab).map(rows).and_then(|r| r.get(item).copied()).is_some_and(|i| is_action(&i));
             if s.menu.look.row.len() <= tab {
@@ -1037,6 +1083,8 @@ struct View {
     foot_note: Option<String>,
     pad: bool,
     ask_reset: bool,
+    /// The tab under the mouse (lit).
+    hover_tab: Option<usize>,
     see: u8,
     /// The text's own scale (letters and button prompts, not the layout).
     text: f32,
@@ -1557,6 +1605,7 @@ fn view(s: &State) -> View {
         None => None,
     };
     let mut view = View {
+        hover_tab: s.menu.look.hover_tab,
         chinese,
         title: t("look.title").to_owned(),
         tabs: tabs.iter().map(|t_| upper(t(t_.name), chinese)).collect(),
@@ -1741,6 +1790,7 @@ fn darner_view(v: &View) -> dmenu::MenuView {
         hint,
         tabs: v.tabs.clone(),
         tab: v.tab,
+        hover_tab: v.hover_tab,
         rows,
         picked: v.picked,
         about_title: v.help_title.clone(),
@@ -1913,6 +1963,7 @@ mod tests {
             pending: true,
         };
         View {
+            hover_tab: None,
             chinese: false,
             title: "DARNER SETTINGS".into(),
             tabs: (0..7).map(|i| format!("TAB NUMBER {i}")).collect(),

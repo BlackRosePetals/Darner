@@ -68,6 +68,8 @@ pub struct MenuView {
     pub hint: String,
     pub tabs: Vec<String>,
     pub tab: usize,
+    /// The tab under the mouse, lit as a desktop tab is on hover.
+    pub hover_tab: Option<usize>,
     pub rows: Vec<MenuRow>,
     /// Which of `rows` is picked.
     pub picked: usize,
@@ -401,7 +403,8 @@ fn render(v: &MenuView, height: u32) -> Option<(Canvas, Hits)> {
             );
             c.text_mid(centre, tab_mid, &name, face, theme::BG, false);
         } else {
-            c.text_mid(centre, tab_mid, &name, face, theme::LABEL, false);
+            let fill = if v.hover_tab == Some(i) { theme::TEXT } else { theme::LABEL };
+            c.text_mid(centre, tab_mid, &name, face, fill, false);
             if i + 1 < n && i + 1 != v.tab {
                 c.shade(
                     (
@@ -995,6 +998,7 @@ mod tests {
             )
         }));
         MenuView {
+            hover_tab: None,
             title: "Settings".into(),
             hint: "F1 closes".into(),
             tabs: ["Picture", "Effects", "Lighting", "Memory", "Frame gen", "Display", "Stats", "Controls", "Tools"].map(String::from).to_vec(),
@@ -1152,6 +1156,7 @@ fn tests_view() -> MenuView {
         dim: false,
     };
     MenuView {
+        hover_tab: None,
         title: "SETTINGS".into(),
         hint: "F1 closes  Q/E tabs  Enter list  X default".into(),
         tabs: ["PICTURE", "SCREEN EFFECTS", "LIGHTING", "MEMORY", "FRAME GENERATION", "DISPLAY AND INFO", "STATS PANEL (F3)", "CONTROLS", "TOOLS", "ADVANCED (FOR TESTS)"]
