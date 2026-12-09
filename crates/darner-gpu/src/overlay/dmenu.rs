@@ -132,8 +132,10 @@ fn first_shown(at: usize, total: usize, shown: usize) -> usize {
 
 /// The list's first row: where the menu left it while the picked row is on it (hovering a
 /// row, or the wheel, never moves the list), else the least move that shows the picked row.
-fn list_top(top: Option<(usize, bool)>, at: usize, total: usize, shown: usize) -> usize {
+pub fn list_top(top: Option<(usize, bool)>, at: Option<usize>, total: usize, shown: usize) -> usize {
     let most = total.saturating_sub(shown);
+    // A button picked (not in the list): the list stays where it is.
+    let Some(at) = at else { return top.map_or(0, |(t, _)| t.min(most)) };
     match top {
         None => first_shown(at, total, shown),
         Some((t, free)) => {
@@ -147,6 +149,11 @@ fn list_top(top: Option<(usize, bool)>, at: usize, total: usize, shown: usize) -
             }
         }
     }
+}
+
+/// How many list rows a box shows: fewer when buttons sit under the list.
+pub fn rows_shown(has_buttons: bool) -> usize {
+    if has_buttons { ROWS_OVER_BUTTONS } else { ROWS }
 }
 
 /// The list as last painted: its tab, first row, rows in all and rows shown.
@@ -471,7 +478,7 @@ fn render(v: &MenuView, height: u32) -> Option<(Canvas, Hits)> {
         ROWS_OVER_BUTTONS
     };
     let total = listed.len();
-    let picked_at = listed.iter().position(|&i| i == v.picked).unwrap_or(0);
+    let picked_at = listed.iter().position(|&i| i == v.picked);
     let top_row = list_top(v.top, picked_at, total, shown);
     hits.list = (v.tab, top_row, total, shown);
     for (slot, (i, row)) in listed
@@ -1083,11 +1090,12 @@ mod tests {
         assert_eq!(first_shown(5, 8, ROWS), 0);
         assert_eq!(first_shown(8, 30, ROWS_OVER_BUTTONS), 1);
         // Left where it was while the picked row is on it; the wheel's page keeps it off.
-        assert_eq!(list_top(Some((0, false)), 9, 30, 10), 0, "hover on the last row shown");
-        assert_eq!(list_top(Some((5, false)), 15, 30, 10), 7, "a key past the bottom");
-        assert_eq!(list_top(Some((5, false)), 3, 30, 10), 3, "a key above the top");
-        assert_eq!(list_top(Some((12, true)), 0, 30, 10), 12, "the wheel's page");
-        assert_eq!(list_top(Some((40, true)), 0, 30, 10), 20, "never past the end");
+        assert_eq!(list_top(Some((0, false)), Some(9), 30, 10), 0, "hover on the last row shown");
+        assert_eq!(list_top(Some((5, false)), Some(15), 30, 10), 7, "a key past the bottom");
+        assert_eq!(list_top(Some((5, false)), Some(3), 30, 10), 3, "a key above the top");
+        assert_eq!(list_top(Some((12, true)), Some(0), 30, 10), 12, "the wheel's page");
+        assert_eq!(list_top(Some((40, true)), Some(0), 30, 10), 20, "never past the end");
+        assert_eq!(list_top(Some((12, false)), None, 30, 10), 12, "a button picked: the list stays");
     }
 
     #[test]

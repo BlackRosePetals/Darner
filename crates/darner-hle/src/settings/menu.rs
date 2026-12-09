@@ -591,6 +591,7 @@ fn keep_cursor_in_view(s: &mut State) {
 fn act_on(s: &mut State, act: u32) {
     if !classic(s) {
         super::look::act_on(s, act);
+        super::look::settle_top(s);
         return;
     }
     let page = s.menu.page;

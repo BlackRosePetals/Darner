@@ -650,13 +650,6 @@ pub(super) fn mouse(s: &mut State) -> bool {
     let down = left_button_down();
     let clicked = down && !s.menu.look.mouse_down;
     s.menu.look.mouse_down = down;
-    // The list where it was last painted (a key may have moved it), so hovering leaves it there.
-    if let Some((tab, top, ..)) = dmenu::painted_list()
-        && tab == s.menu.look.tab
-    {
-        let free = s.menu.look.top.is_some_and(|(t, _, f)| t == tab && f);
-        s.menu.look.top = Some((tab, top, free));
-    }
     let notches = mouse::take_menu_wheel();
     let mut changed = false;
     if notches != 0 {
@@ -666,10 +659,9 @@ pub(super) fn mouse(s: &mut State) -> bool {
             for _ in 0..notches.unsigned_abs().min(8) {
                 act_on(s, act);
             }
-        } else if let Some((tab, top, total, shown)) = dmenu::painted_list()
-            && tab == s.menu.look.tab
-        {
+        } else {
             // The wheel scrolls the page, three rows a notch; the selection stays.
+            let (tab, top, total, shown) = settle_top(s);
             let most = total.saturating_sub(shown) as i64;
             let to = (top as i64 - i64::from(notches) * 3).clamp(0, most) as usize;
             s.menu.look.top = Some((tab, to, true));
@@ -684,6 +676,7 @@ pub(super) fn mouse(s: &mut State) -> bool {
         click(s, hit);
         changed = true;
     }
+    settle_top(s);
     changed
 }
 
@@ -725,6 +718,24 @@ fn hover(s: &mut State, point: Option<(u32, u32)>) -> bool {
         }
     }
     changed
+}
+
+/// Works out the list's first row for the picked row and keeps it (one rule, `dmenu::list_top`,
+/// the painter's own: the list stays while the picked row is on it or a button is picked, and
+/// the wheel's page stays until a key moves the selection). Returns the tab, the first row,
+/// the rows in all and the rows shown.
+pub(super) fn settle_top(s: &mut State) -> (usize, usize, usize, usize) {
+    let v = view(s);
+    let tab = v.tab;
+    let listed: Vec<usize> = (0..v.lines.len()).filter(|&i| !matches!(v.lines[i], Line::Action(_))).collect();
+    let has_buttons = listed.len() < v.lines.len();
+    let shown = dmenu::rows_shown(has_buttons);
+    let total = listed.len();
+    let at = listed.iter().position(|&i| i == v.picked);
+    let kept = s.menu.look.top.filter(|&(t, ..)| t == tab).map(|(_, top, free)| (top, free));
+    let top = dmenu::list_top(kept, at, total, shown);
+    s.menu.look.top = Some((tab, top, kept.is_some_and(|(_, free)| free)));
+    (tab, top, total, shown)
 }
 
 /// What a click on `hit` does.
