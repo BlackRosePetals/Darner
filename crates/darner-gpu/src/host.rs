@@ -14899,6 +14899,9 @@ impl Meter {
         self.line_frames += 1;
         self.plots.frame();
         crate::overlay::perf::frame();
+        // (Not in tests: it marks a build's first start in the user's folder.)
+        #[cfg(not(test))]
+        crate::overlay::display::frame();
         crate::cardzones::frame();
         let elapsed = now.saturating_duration_since(self.since);
         if elapsed < std::time::Duration::from_secs(1) {
@@ -14907,6 +14910,7 @@ impl Meter {
         let drawn = crate::draw::drawn();
         let frames = f64::from(self.frames);
         let fps = frames / elapsed.as_secs_f64();
+        crate::overlay::display::second(fps);
         let ms = elapsed.as_secs_f64() * 1000.0 / frames;
         let draws = (drawn - self.drawn) as f64 / frames;
         (self.since, self.frames, self.drawn) = (now, 0, drawn);
@@ -17326,12 +17330,15 @@ impl Host {
         // Frame generation shows the frame itself, behind the frames it
         // generates before it, unless the frame is read back at once.
         let read_now = crate::capture::wanted(frame) || crate::capture::listed(frame);
+        // Held off for a movie (`DARNER_MOVIE_GATE`) or by the idle power saver
+        // (`DARNER_PAUSE_IDLE_SECS`): this frame is shown as it is.
+        let fg_held = crate::moviegate::take() | crate::pauseidle::active();
         let laid: Vec<crate::dlssfg::Over> = over.iter().map(|plane| (plane.0, plane.1)).collect();
         // Streamline's frame generation (`crate::slfg`): the swap chain is
         // its own and generates at our present; darner's own stays out.
         let streamline = crate::slfg::live();
         if !streamline
-            && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, [own.0, own.1], [width, height], format, read_now)
+            && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, [own.0, own.1], [width, height], format, read_now || fg_held)
         {
             p.meter.frame(p.hwnd);
             return Some(false);
@@ -17454,7 +17461,12 @@ impl Host {
                 if streamline {
                     crate::slfg::before_present(crate::reflex::presenting(), [width, height]);
                 }
-                presented(p.swap_chain.Present(0, present_flags()));
+                // `DARNER_PACE`: right after the refresh the frame is due at, with no tearing.
+                let paced = !streamline && crate::refreshpace::on() && crate::refreshpace::wait(&p.swap_chain, crate::refreshpace::scene(crate::draw::drawn()));
+                presented(p.swap_chain.Present(0, if paced { DXGI_PRESENT(0) } else { present_flags() }));
+                if paced {
+                    crate::refreshpace::presented();
+                }
                 if streamline {
                     crate::slfg::after_present();
                 }
@@ -17496,7 +17508,9 @@ impl Host {
             });
             let no_tearing = std::env::var("DARNER_NO_TEARING")
                 .ok()
-                .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"));
+                .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true"))
+                // Darner's switch (F1 > Display and info > Tearing): `0` presents at the next refresh.
+                || std::env::var("DARNER_TEARING").is_ok_and(|v| v.trim() == "0");
             // Also disable ALLOW_TEARING automatically if swap chain exceeds monitor resolution
             // (e.g., 3840x2160 on a 2560x1440@240Hz DSC display) to prevent No Signal on Alt+Enter.
             let oversized = {
@@ -17594,7 +17608,8 @@ impl Host {
             // asynchronously via PostMessageW to the window thread so we never deadlock the
             // Win32 message loop from the render thread (Issue #31 & Wine PR #23).
             let display_mode = std::env::var("DARNER_DISPLAY_MODE")
-                .or_else(|_| std::env::var("DARNER_DISPLAY_MODE"))
+                // Darner's `DARNER_FULLSCREEN=1` (or `stretch`): the borderless window.
+                .or_else(|_| std::env::var("DARNER_FULLSCREEN").map(|v| if matches!(v.trim(), "1" | "stretch") { "borderless".to_owned() } else { String::new() }))
                 .unwrap_or_default()
                 .trim()
                 .to_ascii_lowercase();
@@ -17899,6 +17914,15 @@ impl Host {
             let umd = unsafe { adapter.CheckInterfaceSupport(&IDXGIDevice::IID) }.ok()? as u64;
             Some(Self::nvidia_driver_version_from_umd(umd))
         })
+    }
+
+    /// The card's name as the system gives it (the start's notice says it).
+    pub(crate) fn adapter_name(&self) -> Option<String> {
+        let adapter = self.adapter.as_ref()?;
+        // SAFETY: plain DXGI descriptor query on a live adapter.
+        let desc = unsafe { adapter.GetDesc1() }.ok()?;
+        let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+        Some(String::from_utf16_lossy(&desc.Description[..len]))
     }
 
     /// Both of the system's memory groups for this process, in bytes: for

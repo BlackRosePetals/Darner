@@ -46,6 +46,7 @@ Rows added from Darner because their code is in the base:
 Rows shown dimmed, with a note saying why:
 - Picture > Ray tracing > RT build, RT hit triangles, RT compaction: this build has one way for each (in place, true triangles, as the title asks); the row shows it
 - Lighting > Repainted textures: not in this build yet. Darner looks at textures on a schedule; this base looks at a texture when its memory changes, so the row has nothing to drive
+- Every row of Frame generation and Display and info (CARRY.md lists each and whose code it drives)
 
 The rows below drive code the base does not have yet. Each one comes with its feature's port (see CARRY.md) and is not shown until then, so the menu has no rows that do nothing.
 
@@ -55,8 +56,6 @@ The rows below drive code the base does not have yet. Each one comes with its fe
 | Screen effects | Vignette, aim and speed vignette, dark screen edges, screen overlay, lens flare, depth of field, weather |
 | Lighting | none (see below) |
 | Memory | Shown dimmed, with the reason in their help (CARRY.md, Memory tab): card reads game memory (needs Darner's in-place heaps), soft views (always on in effect: the page-mapping copies never run here), texture pass budget (no per-frame texture pass here). ReBAR's test switches beyond the row (advanced). In and working: video memory limit, skip big copy-backs, ReBAR, texture no wait, texture quality (the base's texture detail), RAM trim, free idle pipelines, keep audio in RAM, the small-card guard and Series S on 8 GB cards |
-| Frame generation | FSR 4 INT8 model, frame gen paused in movies, force 3x on RTX 40 |
-| Display and info | What limits FPS (F2 advisor), FPS at the top, FPS and stats position, tearing, frame pacing, keep screen on, idle power saver, skip start screen, world speaker volume |
 | Stats panel | none: Darner's own panel (its look, `overlay/dfont.rs` + `overlay/dstats.rs`, from Darner's `host/font.rs` and `host/panel.rs`) with every part (FPS, console and build, picture, GPU, memory, CPU, PC specs, history graphs, cost), the frame bar with a line for each of its parts, and the card's memory bar by the base's pools. Left out: the mouse on a bar part (every part has its own line instead), the start notice and the advisor (F2). |
 | Controls | Mouse capture, MNK switch, map key speed, English keyboard, direct mouse aim, other controllers (SDL), Stadia controller |
 | Advanced (for tests) | Tab in (last, after Tools). Working: early depth test, card compares from, recording threads (the base's added threads), rain fog fix, record set guard, step over game checks. Shown dimmed, waiting for Darner's renderer parts (see below): relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, constants heap in place, thin lists, join parts, async submit, narrow bake waits |

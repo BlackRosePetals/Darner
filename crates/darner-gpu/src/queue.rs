@@ -1232,6 +1232,7 @@ extern "system" fn present(
         }
     }
     crate::capture::frame_drew(frame, crate::draw::drawn());
+    crate::world::frame_drew(crate::draw::drawn());
     #[cfg(feature = "diagnostics")]
     if crate::capture::listed(frame) {
         crate::capture::dump_targets(frame);
@@ -1288,6 +1289,8 @@ extern "system" fn present(
     if let Some(hook) = ON_PRESENT.get() {
         hook();
     }
+    // `DARNER_PAUSE_IDLE_SECS`: idle on a pause menu, the title's frames slow down.
+    crate::pauseidle::pace();
     // The profiler's frame: from present to present.
     darner_tracy::frame_mark();
     S_OK

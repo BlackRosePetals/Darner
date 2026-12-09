@@ -848,7 +848,8 @@ pub(crate) fn before_present(frame: u64, size: [u32; 2]) {
     }
     let (Some(sl), Some(functions)) = (SL.get(), FUNCTIONS.get()) else { return };
     PRESENTS.fetch_add(1, Relaxed);
-    let wanted = crate::dlssfg::asked_count();
+    // Held off for a movie or by the idle power saver (`crate::moviegate`, `crate::pauseidle`).
+    let wanted = if crate::moviegate::held_now() || crate::pauseidle::active() { 0 } else { crate::dlssfg::asked_count() };
     let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let state = state.get_or_insert_with(State::default);
     let inputs = crate::dlssfg::for_streamline(wanted != 0 && frame != 0);

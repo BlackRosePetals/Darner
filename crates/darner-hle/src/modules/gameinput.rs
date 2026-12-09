@@ -432,6 +432,49 @@ fn with_keys(pad: PadState, keys: &PadState) -> PadState {
 /// The performance panel's keys (`darner_gpu::overlay::perf`): F9 shows
 /// the next size or hides the panel; F3, Darner's stats key, shows the
 /// largest panel or hides it. The title is given neither key.
+/// `DARNER_SKIP_START=1` (off unless set; F1 > Display and info > Skip start
+/// screen): the title's start screen, where it waits for A (Enter on the
+/// keyboard) before it loads anything, is answered for the player. A is held
+/// for [`start_press::HELD`] once every [`start_press::EVERY`] on the pads the
+/// title sees (the stand-in too), from the first poll until the world is first
+/// shown (`darner_gpu::world_since`), and not while the F1 menu is open.
+mod start_press {
+    use std::sync::OnceLock;
+    use std::sync::atomic::AtomicBool;
+    use std::time::{Duration, Instant};
+
+    /// One press in every period of this length.
+    pub(super) const EVERY: Duration = Duration::from_secs(2);
+    /// How long each press is held: the end of each period, so the first
+    /// poll is never a button already down.
+    pub(super) const HELD: Duration = Duration::from_millis(200);
+
+    /// Whether this poll presses A (read by the stand-in pad).
+    pub(super) static NOW: AtomicBool = AtomicBool::new(false);
+
+    fn asked() -> bool {
+        static ON: OnceLock<bool> = OnceLock::new();
+        *ON.get_or_init(|| {
+            let on = std::env::var_os("DARNER_SKIP_START").is_some_and(|v| v == "1");
+            if on {
+                tracing::info!("the start screen is answered for the player: A every 2 s until the world is shown (DARNER_SKIP_START=1)");
+            }
+            on
+        })
+    }
+
+    /// Whether A is down `since` the first poll. Pure, for testing.
+    pub(super) fn down(since: Duration, world_shown: bool, menu_open: bool) -> bool {
+        !world_shown && !menu_open && since.as_millis() % EVERY.as_millis() >= (EVERY - HELD).as_millis()
+    }
+
+    /// Whether this poll presses A.
+    pub(super) fn now(menu_open: bool) -> bool {
+        static START: OnceLock<Instant> = OnceLock::new();
+        asked() && down(START.get_or_init(Instant::now).elapsed(), darner_gpu::world_since().is_some(), menu_open)
+    }
+}
+
 fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const F9: u8 = 0x78;
     const F3: u8 = 0x72;
@@ -955,6 +998,19 @@ impl Hub {
         // Neutralise mapped mouse buttons as well as host keys/pads while
         // the settings overlay or pipeline prewarm owns input.
         let blocked = menu_input(&pads, &keys) || darner_gpu::pipeline::holding_input();
+        // `DARNER_PAUSE_IDLE_SECS`: the player's input wakes the idle power saver.
+        if !keys.is_empty() || pads.iter().flatten().any(PadState::pressed) {
+            darner_gpu::pauseidle::note_input();
+        }
+        // `DARNER_SKIP_START`: A pressed for the player at the start screen.
+        let press = start_press::now(blocked);
+        start_press::NOW.store(press, std::sync::atomic::Ordering::Relaxed);
+        let mut pads = pads;
+        if press {
+            for pad in pads.iter_mut().flatten() {
+                pad.buttons |= A;
+            }
+        }
         let events = self.state().poll(&self.devices, pads, keys, blocked);
         stats::polled();
         self.deliver(events);
@@ -1018,7 +1074,8 @@ impl State {
         }
         let typed = if mapped { fallback(&keys) } else { PadState::default() };
         let capture = mapped && mouse::mouse_captured();
-        let fallback = (!any_pad).then(PadState::default);
+        let pressed = !blocked && start_press::NOW.load(std::sync::atomic::Ordering::Relaxed);
+        let fallback = (!any_pad).then(|| PadState { buttons: if pressed { A } else { 0 }, ..PadState::default() });
         for (slot, pad) in pads.into_iter().chain([fallback]).enumerate() {
             // The keyboard also presses every connected pad: hosts list
             // pads that press nothing (a keyboard's analog-joystick
@@ -1993,3 +2050,23 @@ mod menu_share {
         MENU_BUTTONS
     }
 }
+
+    /// `DARNER_SKIP_START`: one press at the end of every period, a button
+    /// up at the first poll, and none once the world shows or while the F1
+    /// menu is open.
+    #[test]
+    fn the_start_screen_press_is_a_pulse_until_the_world() {
+        use start_press::{EVERY, HELD, down};
+        let ms = Duration::from_millis;
+        assert!(!down(ms(0), false, false));
+        assert!(!down(EVERY - HELD - ms(1), false, false));
+        assert!(down(EVERY - HELD, false, false));
+        assert!(down(EVERY - ms(1), false, false));
+        assert!(!down(EVERY, false, false));
+        assert!(down(EVERY * 5 - ms(1), false, false));
+        let polls: Vec<bool> = (0..EVERY.as_millis() as u64).step_by(8).map(|t| down(ms(t), false, false)).collect();
+        assert_eq!(polls.iter().filter(|&&d| d).count(), (HELD.as_millis() / 8) as usize);
+        assert_eq!(polls.windows(2).filter(|w| w[0] != w[1]).count(), 1);
+        assert!(!down(EVERY - ms(1), true, false));
+        assert!(!down(EVERY - ms(1), false, true));
+    }

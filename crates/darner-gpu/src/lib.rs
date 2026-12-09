@@ -159,6 +159,13 @@ pub mod wcheap;
 pub mod wcdemand;
 #[cfg(feature = "diagnostics")]
 mod writers;
+// Darner's display and frame generation rows (F1 > Frame generation, Display and info).
+pub mod moviegate;
+pub mod pauseidle;
+mod refreshpace;
+pub mod start_notice;
+mod world;
+pub use world::world_since;
 
 /// The build's name (the F1 menu's foot and the F3 panel name it).
 pub use host::build_name;
