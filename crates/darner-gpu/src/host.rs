@@ -623,7 +623,7 @@ impl Spans {
 mod copy_stream;
 pub(crate) mod specs;
 /// The benchmark record's row of every presented frame (`DARNER_BENCH_CSV`, `crate::bench`).
-mod frame_log;
+pub(crate) mod frame_log;
 
 /// The copies `copies` in the order they were taken, as the copy
 /// queue's runs: indices into `copies`, in order. The same bytes are the

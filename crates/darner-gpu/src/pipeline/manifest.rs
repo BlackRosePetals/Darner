@@ -49,7 +49,7 @@ const RECORD: usize = 32;
 /// Variables of these names change nothing a blob's name follows from:
 /// runtime knobs, logging, stall and crash diagnostics, and this switch
 /// itself.
-const RUNTIME_ONLY: [&str; 23] = [
+const RUNTIME_ONLY: [&str; 27] = [
     "DARNER_PRELOAD",
     "DARNER_CLEAR_SHADERS",
     "DARNER_FIRST_START_PRELOAD",
@@ -73,6 +73,10 @@ const RUNTIME_ONLY: [&str; 23] = [
     "DARNER_STACKS",
     "DARNER_STACKS_AT_KILL",
     "DARNER_TITLE_WATCHDOG",
+    "DARNER_COMMIT_FLOOR_MB",
+    "DARNER_MEMORY_FLOOR_MB",
+    "DARNER_COMPILE_MEMORY",
+    "DARNER_COMMIT_GROWTH",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 2] = ["DARNER_PRELOAD_", "DARNER_LOG_"];
@@ -727,6 +731,15 @@ mod tests {
         }
         for knob in RUNTIME_ONLY {
             assert!(!affects_blobs(OsStr::new(knob)), "{knob}");
+        }
+    }
+
+    /// The compile memory guard's switches (`crate::memguard`) change no
+    /// blob's name: a floor set for one run keeps the warm manifest.
+    #[test]
+    fn the_compile_memory_switches_are_runtime_only() {
+        for name in ["DARNER_COMMIT_FLOOR_MB", "DARNER_MEMORY_FLOOR_MB", "DARNER_COMPILE_MEMORY", "DARNER_COMMIT_GROWTH"] {
+            assert!(!affects_blobs(OsStr::new(name)), "{name}");
         }
     }
 

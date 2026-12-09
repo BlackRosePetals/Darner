@@ -757,8 +757,13 @@ fn pipeline_in<T>(
             ("its blob damaged".to_owned(), true)
         }
     };
+    // The driver's compiler takes gigabytes for a big program, and where it finds no memory it
+    // ends the process: not started while the PC is short (`crate::compilemem`); the maker is
+    // told, and makes the pipeline again later (`super::make`).
+    let Some(permit) = crate::compilemem::begin(name) else { return Err(crate::memguard::refusal()) };
     let created = Instant::now();
     let pso = {
+        let _permit = permit;
         let _call = call("make", name);
         create(None)?
     };

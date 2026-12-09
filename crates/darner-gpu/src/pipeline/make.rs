@@ -76,6 +76,9 @@ pub(crate) struct Pending {
     /// The quad mask variant of this one's pipeline ([`Pending::quad_of`]),
     /// made with its graphics state.
     base: Option<Arc<Pending>>,
+    /// When a compile the memory guard put off may be tried again
+    /// (`crate::host::now_ms`; 0: none put off), [`Pending::defer`].
+    retry_at: AtomicU64,
 }
 
 // SAFETY: D3D12 objects are free-threaded; the graphics state (whose input
@@ -110,6 +113,7 @@ impl Pending {
             dropped: Mutex::new(None),
             dropped_once: AtomicBool::new(false),
             base: None,
+            retry_at: AtomicU64::new(0),
         }
     }
 
@@ -131,6 +135,7 @@ impl Pending {
             dropped: Mutex::new(None),
             dropped_once: AtomicBool::new(false),
             base: Some(base.clone()),
+            retry_at: AtomicU64::new(0),
         }
     }
 
@@ -208,6 +213,7 @@ impl Pending {
             expected.as_deref().is_some_and(super::blobs::on_disk),
         );
         let skip = decision == super::manifest::Warm::Skip;
+        crate::memguard::take_deferred();
         let warmed = warm_or_make(
             skip,
             || {
@@ -238,6 +244,10 @@ impl Pending {
                 made
             },
         );
+        // Its compile put off by the memory guard: not made yet, not refused (`crate::memguard`).
+        if crate::memguard::take_deferred() && matches!(warmed, Some(None)) {
+            return self.defer();
+        }
         // Passed over and released: only now is it not made.
         let (passed_over, skipped) = passed_over_counted(skip, warmed.is_none());
         if passed_over {
@@ -397,6 +407,41 @@ pub(crate) fn note_dropped(p: &Pending) {
         shaders = %p.named(),
         "pipeline: a draw or dispatch dropped while it is being made (the first with this pipeline)"
     );
+}
+
+/// How long a pipeline whose compile the memory guard put off waits before it
+/// is tried again.
+const RETRY_AFTER_MS: u64 = 1000;
+
+impl Pending {
+    /// Whether a compile the memory guard put off waits for its time to be
+    /// tried again.
+    fn retry_waits(&self) -> bool {
+        let at = self.retry_at.load(Ordering::Relaxed);
+        at != 0 && crate::host::now_ms() < at
+    }
+
+    /// The build was put off for the PC's low memory (`crate::memguard`): not
+    /// recorded as refused, and queued again by the first ask after
+    /// [`RETRY_AFTER_MS`]; its draws are dropped until it is made. Wakes the
+    /// threads waiting for it, which give up waiting ([`Pending::retry_waits`]).
+    fn defer(&self) {
+        static PUT_OFF: AtomicU64 = AtomicU64::new(0);
+        let reason = "memory guard";
+        let n = PUT_OFF.fetch_add(1, Ordering::Relaxed) + 1;
+        if n == 1 || n.is_power_of_two() {
+            tracing::warn!(
+                shaders = ?self.shaders,
+                so_far = n, reason,
+                "host pipeline not made: {reason}; it is tried again {RETRY_AFTER_MS} ms later, its draws are dropped until then"
+            );
+        }
+        self.retry_at.store(crate::host::now_ms().saturating_add(RETRY_AFTER_MS).max(1), Ordering::Relaxed);
+        self.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
+        let (lock, done) = &DONE;
+        let _held = lock.lock().unwrap_or_else(|e| e.into_inner());
+        done.notify_all();
+    }
 }
 
 /// Why a pipeline has no host pipeline (diagnostics): its shaders that do
@@ -652,7 +697,8 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
             super::created::note_drawn(&p.key);
         }
     }
-    if p.made.get().is_none() {
+    // (A compile put off for memory is not waited for: nothing makes it until its pause is over.)
+    if p.made.get().is_none() && !p.retry_waits() {
         start(p, REQUESTED);
         match budgeted_wait(
             p.lasting(),
@@ -901,7 +947,7 @@ fn wait_for(p: &Arc<Pending>, frame: u64) {
         let (lock, done) = &DONE;
         let mut held = lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut said = Duration::from_secs(60);
-        while p.made.get().is_none() {
+        while p.made.get().is_none() && !p.retry_waits() {
             held = done.wait_timeout(held, Duration::from_secs(1)).unwrap_or_else(|e| e.into_inner()).0;
             if started.elapsed() >= said {
                 said *= 2;
@@ -1273,7 +1319,7 @@ fn until_made(p: &Pending, left: Duration) {
     loop {
         boost_maker(p);
         let held = lock.lock().unwrap_or_else(|e| e.into_inner());
-        if p.made.get().is_some() {
+        if p.made.get().is_some() || p.retry_waits() {
             break;
         }
         let rest = left.saturating_sub(started.elapsed());
@@ -2011,6 +2057,10 @@ static AVAILABLE: Condvar = Condvar::new();
 /// Queues `p`, or puts it ahead of the queued for a draw that asks. Queue
 /// changes and worker claims happen under the same lock.
 fn start(p: &Arc<Pending>, priority: u8) {
+    // Put off for memory: queued again by the first ask after its pause ([`Pending::defer`]).
+    if p.retry_waits() {
+        return;
+    }
     // An ask looks under the lock ([`Queue::push`]): a worker may be about
     // to release the pipeline it is making ([`Pending::make`]).
     if priority != REQUESTED && p.queue_state.load(Ordering::Relaxed) >= priority {
@@ -2624,11 +2674,14 @@ pub(super) fn make_for_preload(p: &Pending) -> bool {
         return false;
     }
     forget_described();
+    crate::memguard::take_deferred();
     let (made, passed) = super::blobs::unless_on_disk(true, || match &p.base {
         None => HostPipeline::new(&p.shaders, p.graphics.as_deref(), false),
         Some(base) => HostPipeline::new(&p.shaders, base.graphics.as_deref(), true),
     });
     forget_described();
+    // (Put off by the memory guard: not made; the preload's next pass makes it.)
+    crate::memguard::take_deferred();
     made.is_some() || passed
 }
 
@@ -3522,5 +3575,45 @@ mod leave_out_tests {
         assert_eq!(parse_leave_out(Some(" , ")), (Vec::new(), Vec::new()));
         // Darner's "none of them".
         assert_eq!(parse_leave_out(Some("0")), (Vec::new(), Vec::new()));
+    }
+}
+
+#[cfg(test)]
+mod put_off_tests {
+    use super::*;
+
+    /// A compile the memory guard put off: the pipeline is not recorded as
+    /// refused, a thread waiting for it leaves, it is not queued or waited for
+    /// during its pause, and the pause ends.
+    #[test]
+    fn a_pipeline_whose_compile_was_put_off_for_memory_is_made_later() {
+        let p = Arc::new(Pending::new(Vec::new(), None));
+        p.asked.store(0, Ordering::Relaxed);
+        p.queue_state.store(MAKING, Ordering::Relaxed);
+        assert!(!p.retry_waits(), "nothing put off yet");
+        // A draw's thread waits for it while it is being made.
+        let waiter = {
+            let p = p.clone();
+            std::thread::spawn(move || {
+                let began = Instant::now();
+                until_made(&p, Duration::from_secs(20));
+                began.elapsed()
+            })
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        p.defer();
+        assert!(waiter.join().unwrap() < Duration::from_secs(10), "the waiter left when it was put off");
+        assert!(p.made.get().is_none(), "not recorded as refused");
+        assert_eq!(p.queue_state.load(Ordering::Relaxed), NOT_QUEUED, "the next ask queues it again");
+        assert!(p.retry_waits(), "but not at once");
+        // Not queued during the pause, and a draw does not wait for it.
+        start(&p, REQUESTED);
+        assert_eq!(p.queue_state.load(Ordering::Relaxed), NOT_QUEUED);
+        let began = Instant::now();
+        assert!(ready(&p).is_none(), "its draw is dropped");
+        assert!(began.elapsed() < Duration::from_millis(400), "no budget spent waiting for a paused pipeline");
+        // The pause is over: an ask queues it again.
+        p.retry_at.store(1, Ordering::Relaxed);
+        assert!(!p.retry_waits());
     }
 }
