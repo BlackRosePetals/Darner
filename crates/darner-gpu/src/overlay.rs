@@ -14,6 +14,8 @@
 //! shown, the present reads one flag and nothing else is done; nothing runs
 //! on the recording threads.
 
+mod dfont;
+mod dstats;
 mod font;
 pub mod perf;
 mod painted;

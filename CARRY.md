@@ -9,7 +9,7 @@ Every port PR does three things:
 
 | Order | Feature | Earlier switches (kept as they are) | Status |
 |---|---|---|---|
-| 1 | Per-phase frame-time stats panel (F3) | panel switches | to do |
+| 1 | Per-phase frame-time stats panel (F3) | panel switches | done: Darner's own panel, `overlay/dstats.rs` |
 | 2 | Small-card memory guard, #899 adaptive headroom, Series S profile for 8 GB cards | guard and headroom switches | to do |
 | 3 | **ReBAR, full port** (owner, 2026-12-09: "with its current switches and everything") | `DARNER_GPU_UPLOAD`, `DARNER_GPU_UPLOAD_MB`, `DARNER_REBAR_BACK_SKIP`, `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE`, `DARNER_REBAR_POOLS`, `DARNER_REBAR_READ_HIGH`, `DARNER_WC_BAR`, `DARNER_WINDOWS_BAR_MB`, `DARNER_WINDOWS_BAR_PERCENT`, `DARNER_PORTED_USE_POOL`, `DARNER_HW_RT_INPLACE_BARRIERS`, the F1 ReBAR row, and "ReBAR forces the upload relay and owned path off". All keep their `main` defaults. | stage 1 done (see below) |
 | 4 | Non-RT mode for weaker cards | | to do |
