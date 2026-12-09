@@ -1096,6 +1096,60 @@ pub(crate) struct Views {
     pub(crate) depth_size: [u32; 2],
 }
 
+/// What came of a dispatch the diffuse stand-ins follow, for the line every ten seconds
+/// ([`note_role`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RoleNote {
+    /// The stand-in's passes were recorded.
+    Ran,
+    /// The program's tables held no image or depth the stand-in takes.
+    NoViews,
+    /// They held another image (format, size or dimension).
+    OtherImage,
+    /// The stand-in is off for it, or its passes are unavailable.
+    Off,
+}
+
+/// Per role (Resolve, Radiance, Air, Alpha) and note: dispatches counted.
+static ROLE_NOTES: [[AtomicU64; 4]; 4] = [const { [const { AtomicU64::new(0) }; 4] }; 4];
+
+/// Counts what came of a dispatch of `role`; every ten seconds an info line says it per
+/// role, so a run shows whether the indoor light is raised and, if not, why.
+pub(crate) fn note_role(role: Role, note: RoleNote) {
+    use AtomicOrdering::Relaxed;
+    let r = match role {
+        Role::Resolve => 0,
+        Role::Radiance => 1,
+        Role::Air => 2,
+        Role::Alpha => 3,
+        Role::Miss => return,
+    };
+    let n = match note {
+        RoleNote::Ran => 0,
+        RoleNote::NoViews => 1,
+        RoleNote::OtherImage => 2,
+        RoleNote::Off => 3,
+    };
+    ROLE_NOTES[r][n].fetch_add(1, Relaxed);
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    let Some(since) = *last else {
+        *last = Some(now);
+        return;
+    };
+    if now.duration_since(since).as_secs_f32() < 10.0 {
+        return;
+    }
+    *last = Some(now);
+    let take = |r: usize| ROLE_NOTES[r].each_ref().map(|a| a.swap(0, Relaxed));
+    let [resolve, radiance, air, alpha] = [take(0), take(1), take(2), take(3)];
+    tracing::info!(
+        "stand-ins for the indirect light in the last {:.0} s, dispatches [ran, no views, other image, off]:          resolve {resolve:?}, radiance {radiance:?}, air {air:?}, alpha {alpha:?}",
+        now.duration_since(since).as_secs_f32(),
+    );
+}
+
 /// For the line every ten seconds: what the stand-in for reflections did.
 struct Said {
     /// Dispatches of the miss program with a pass recorded, frames they were

@@ -106,7 +106,11 @@ impl State {
     /// After a dispatch of `p` of `role` (`crate::ambient`): the stand-in's passes, if they
     /// recorded anything; the next dispatch sets the title's root signature and pipeline again.
     pub(super) fn after_lighting(&mut self, list: &HostList, p: &HostPipeline, role: Role) {
-        if crate::ambient::on(role) && self.ambient(list, p, role) {
+        if !crate::ambient::on(role) {
+            crate::ambient::note_role(role, crate::ambient::RoleNote::Off);
+            return;
+        }
+        if self.ambient(list, p, role) {
             self.host_compute_lost();
         }
     }
@@ -129,7 +133,11 @@ impl State {
             crate::ambient::note_miss(MissNote::Water);
             return false;
         }
-        let Some(heap) = (self.heaps[0] != 0).then(|| crate::descriptor::heap(self.heaps[0] as This).host()).flatten() else {
+        if self.heaps[0] == 0 {
+            return false;
+        }
+        let title_heap = crate::descriptor::heap(self.heaps[0] as This);
+        let Some(heap) = title_heap.host() else {
             return false;
         };
         // A view of the program's tables at a place it declares, as the title placed it.
@@ -146,11 +154,24 @@ impl State {
                 View::Shader(r, _) | View::Unordered(r, ..) => r,
                 _ => return None,
             };
-            let start = self.user_value(true, slot, RootType::Table, 0);
             let host = crate::resource::host_resource(resource as This)?;
             // SAFETY: a live resource.
             let desc = unsafe { host.GetDesc() };
-            Some((desc, heap.gpu_handle((start + offset * 4) / 32)))
+            // The host slot the title's program read this entry at: its tables are read through
+            // lists of host slots (`State::table_lists`), which name the record's staged view
+            // (`crate::descriptor::stage`); the host slot of the same index as the title's is
+            // made by nothing else, and the title's heap is larger than the host's. A pass bound
+            // there wrote through a null view: with ray tracing off rooms stayed black whatever
+            // the estimate. A record not staged: that slot, made from the record now.
+            let handle = table + u64::from(offset) * 4;
+            if let Some(r) = crate::descriptor::staged_record(handle)
+                && let Some(taken) = crate::descriptor::stage::find(&r, &self.live)
+            {
+                return Some((desc, heap.gpu_handle(taken.index())));
+            }
+            let index = title_heap.index(handle)?;
+            heap.mirror(index, handle, true)?;
+            Some((desc, heap.gpu_handle(index)))
         };
         let at = match role {
             Role::Resolve => LIGHT,
@@ -273,6 +294,7 @@ impl State {
         }
         let (Some((of, image)), Some((seen, depth))) = (image, depth) else {
             once!(?role, "no stand-in for the indirect light: other tables");
+            crate::ambient::note_role(role, crate::ambient::RoleNote::NoViews);
             let bound = image.is_some_and(|(of, image)| without_depth(&of, image));
             if role == Role::Miss {
                 crate::ambient::note_miss(if bound { MissNote::Bound } else { MissNote::NotReady });
@@ -300,6 +322,7 @@ impl State {
         };
         if of.Format.0 != format || !sizes || volume != matches!(role, Role::Air | Role::Alpha) {
             once!(?role, format = of.Format.0, "no stand-in for the indirect light: another image");
+            crate::ambient::note_role(role, crate::ambient::RoleNote::OtherImage);
             if without_depth(&of, image) {
                 crate::ambient::note_miss(MissNote::Bound);
                 return true;
@@ -317,6 +340,7 @@ impl State {
         if ran && role == Role::Miss {
             crate::ambient::note_miss(MissNote::Ran(layer));
         }
+        crate::ambient::note_role(role, if ran { crate::ambient::RoleNote::Ran } else { crate::ambient::RoleNote::Off });
         ran
     }
 
