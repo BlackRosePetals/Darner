@@ -836,16 +836,44 @@ fn export(module: usize, name: &std::ffi::CStr) -> Result<usize, String> {
     }
 }
 
-/// The model folder (`DARNER_DLSS_PATH`), or `dlss\` beside `darner.exe` if present:
-/// NGX looks for its models there after the program's own folder.
-pub(crate) fn model_folder() -> Option<String> {
-    folder_of(std::env::var("DARNER_DLSS_PATH").ok()).or_else(|| {
-        std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(|d| d.join("dlss")))
-            .filter(|d| d.is_dir())
-            .map(|d| d.display().to_string())
-    })
+/// The model folder: NGX looks for its models there after the program's own folder. The one
+/// `DARNER_DLSS_PATH` names; else the folder `darner get-dlss` filled, once that fetch finished
+/// (`crate::fetched`); else `dlss\` beside `darner.exe` if present. The fetched folder comes
+/// before `dlss\` as at Darner's start: a `dlss\` folder holding `nvngx_dlss.dll` alone (copied
+/// by hand) otherwise hid the fetched `nvngx_dlssg.dll`, and frame generation took the driver's
+/// older one.
+pub fn model_folder() -> Option<String> {
+    model_folder_from(
+        std::env::var("DARNER_DLSS_PATH").ok(),
+        crate::fetched::nvidia(),
+        crate::fetched::beside_exe("dlss"),
+    )
+}
+
+/// [`model_folder`] of what is named (`DARNER_DLSS_PATH`'s value), the fetched folder (only
+/// given when its fetch finished) and the folder beside the program (used if it is there).
+fn model_folder_from(named: Option<String>, fetched: Option<std::path::PathBuf>, beside: Option<std::path::PathBuf>) -> Option<String> {
+    folder_of(named)
+        .or_else(|| fetched.map(|d| d.display().to_string()))
+        .or_else(|| beside.filter(|d| d.is_dir()).map(|d| d.display().to_string()))
+}
+
+#[cfg(test)]
+#[test]
+fn the_model_folder_is_the_named_then_the_fetched_then_the_one_beside() {
+    let root = crate::fetched::tests::scratch("model-folder");
+    let beside = root.join("dlss");
+    let fetched = root.join("fetched");
+    let shown = |p: &std::path::Path| Some(p.display().to_string());
+    assert_eq!(model_folder_from(None, None, Some(beside.clone())), None, "no dlss folder there");
+    std::fs::create_dir_all(&beside).unwrap();
+    assert_eq!(model_folder_from(None, None, Some(beside.clone())), shown(&beside));
+    assert_eq!(model_folder_from(Some(" ".to_owned()), Some(fetched.clone()), Some(beside.clone())), shown(&fetched));
+    assert_eq!(
+        model_folder_from(Some(r"C:\named".to_owned()), Some(fetched.clone()), Some(beside.clone())).as_deref(),
+        Some(r"C:\named")
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// The folder a variable of the value `value` names: none where it is not
@@ -1037,7 +1065,7 @@ pub fn prepare() -> Result<String, String> {
             "DLSS is not available (SuperSampling.Available {available:?}, FeatureInitResult {}; \
              model folder {})",
             init_result_text(init_result),
-            model.as_deref().unwrap_or("none: DARNER_DLSS_PATH unset")
+            model.as_deref().unwrap_or("none: DARNER_DLSS_PATH unset, no download (`darner get-dlss`), no dlss folder beside darner.exe")
         ));
     }
     let preset = preset();

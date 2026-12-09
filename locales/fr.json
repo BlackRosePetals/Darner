@@ -1048,6 +1048,20 @@
         "status.taken_next_start": "Pris en compte au prochain démarrage.",
         "status.texture_drop_inactive": "inactif : choix de bande du titre non remplacé dans cette version",
         "status.upscaler_missing": "{0} indisponible : {1}.",
-        "status.waits_frame_reset": "En attente de réinitialisation d'image du titre."
+        "status.waits_frame_reset": "En attente de réinitialisation d'image du titre.",
+        "play.download_multiple": "Les télécharger maintenant ? [Y/n] ",
+        "play.dlss.offer": "Les fichiers DLSS et de génération d'images de NVIDIA ne sont pas encore sur ce PC. Ils appartiennent à NVIDIA,",
+        "play.dlss.licence": "sont sous les licences de NVIDIA et viennent de github.com/NVIDIA-RTX/Streamline (environ 70 Mo, une seule fois).",
+        "play.dlss.missing": "Les fichiers DLSS et de génération d'images de NVIDIA ne sont pas tous là : DLSS peut rester désactivé et la génération d'images peut utiliser les fichiers plus anciens du pilote (`darner get-dlss` les télécharge).",
+        "play.dlss.skipped": "Non téléchargé. `darner get-dlss` le fera plus tard.",
+        "play.dlss.ready": "Les fichiers de NVIDIA sont dans {0} ; darner les utilise désormais.",
+        "play.fsr.offer": "AMD FSR est choisi, et les fichiers d'AMD nécessaires ne sont pas encore sur ce PC.",
+        "play.fsr.instead_of_dlss": "Cette carte ({0}) n'a pas DLSS, ou pas la génération d'images DLSS : AMD FSR met à l'échelle ou génère les images sur elle.",
+        "play.fsr.offer_supported": "Les fichiers d'AMD nécessaires ne sont pas encore sur ce PC.",
+        "play.fsr.licence": "Ils appartiennent à AMD, sont sous la licence d'AMD et viennent de github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "(environ 85 Mo, une seule fois).",
+        "play.fsr.missing": "Les fichiers FSR d'AMD ne sont pas là : la mise à l'échelle FSR et la génération d'images restent désactivées (`darner get-fsr` les télécharge).",
+        "play.fsr.skipped": "Non téléchargé. `darner get-fsr` le fera plus tard.",
+        "play.fsr.ready": "Les fichiers d'AMD sont dans {0} ; darner les utilise désormais."
     }
 }

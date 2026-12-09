@@ -1044,6 +1044,20 @@
         "status.taken_next_start": "Zadziała od następnego uruchomienia.",
         "status.texture_drop_inactive": "nieaktywne: w tej wersji gry wybór pasma tekstur nie jest przejmowany przez warstwę",
         "status.upscaler_missing": "{0} niedostępny: {1}.",
-        "status.waits_frame_reset": "Oczekuje na reset klatki gry."
+        "status.waits_frame_reset": "Oczekuje na reset klatki gry.",
+        "play.download_multiple": "Pobrać je teraz? [Y/n] ",
+        "play.dlss.offer": "Pliki DLSS i generowania klatek NVIDIA nie są jeszcze na tym komputerze. Należą do NVIDIA,",
+        "play.dlss.licence": "podlegają licencjom NVIDIA i pochodzą z github.com/NVIDIA-RTX/Streamline (około 70 MB, jednorazowo).",
+        "play.dlss.missing": "Brakuje części plików DLSS i generowania klatek NVIDIA: DLSS może pozostać wyłączone, a generowanie klatek może użyć starszych plików sterownika (`darner get-dlss` je pobiera).",
+        "play.dlss.skipped": "Nie pobrano. `darner get-dlss` zrobi to później.",
+        "play.dlss.ready": "Pliki NVIDIA są w {0}; darner używa ich od teraz.",
+        "play.fsr.offer": "Wybrano AMD FSR, a potrzebnych plików AMD nie ma jeszcze na tym komputerze.",
+        "play.fsr.instead_of_dlss": "Ta karta ({0}) nie ma DLSS albo generowania klatek DLSS: skaluje lub generuje na niej klatki AMD FSR.",
+        "play.fsr.offer_supported": "Potrzebnych plików AMD nie ma jeszcze na tym komputerze.",
+        "play.fsr.licence": "Należą do AMD, podlegają licencji AMD i pochodzą z github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK",
+        "play.fsr.download_size": "(około 85 MB, jednorazowo).",
+        "play.fsr.missing": "Brak plików FSR od AMD: skalowanie FSR i generowanie klatek pozostają wyłączone (`darner get-fsr` je pobiera).",
+        "play.fsr.skipped": "Nie pobrano. `darner get-fsr` zrobi to później.",
+        "play.fsr.ready": "Pliki AMD są w {0}; darner używa ich od teraz."
     }
 }

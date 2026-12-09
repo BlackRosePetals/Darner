@@ -20,8 +20,8 @@
 //!   evaluated by the layer and paced by its own thread ([`crate::dlssfg`]).
 //!
 //! `DARNER_STREAMLINE_DIR` names the folder; without it the first of
-//! `<exe>\streamline` and `<exe>\dlss` that
-//! holds `sl.interposer.dll`. `DARNER_STREAMLINE_VERIFY=0` skips the
+//! `<exe>\streamline`, `<exe>\dlss`, `DARNER_DLSS_PATH` and the folder
+//! `darner get-dlss` filled (`crate::fetched`) that holds `sl.interposer.dll`. `DARNER_STREAMLINE_VERIFY=0` skips the
 //! signature check of the interposer. `DARNER_STREAMLINE_LOG=<folder>`:
 //! Streamline's own verbose log there. `DARNER_SL_BUFFERS` (2..8, default 4):
 //! back buffers of the swap chain while Streamline owns it.
@@ -206,15 +206,38 @@ pub fn dir() -> Option<PathBuf> {
 
 /// The usual places of Streamline's folder, in the order they are tried.
 fn usual_dirs() -> Vec<PathBuf> {
+    usual_dirs_from(
+        std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).as_deref(),
+        std::env::var_os("DARNER_DLSS_PATH").filter(|v| !v.is_empty()).map(PathBuf::from),
+        crate::fetched::nvidia(),
+    )
+}
+
+/// [`usual_dirs`] of `darner.exe`'s folder, `DARNER_DLSS_PATH`'s folder and the folder
+/// `darner get-dlss` filled (given only once its fetch finished, `crate::fetched`). The
+/// fetched folder is last: a folder of the player's own that holds the interposer is one
+/// put there for Streamline, and wins.
+fn usual_dirs_from(exe_dir: Option<&Path>, dlss_path: Option<PathBuf>, fetched: Option<PathBuf>) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
-    if let Some(exe_dir) = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
+    if let Some(exe_dir) = exe_dir {
         candidates.push(exe_dir.join("streamline"));
         candidates.push(exe_dir.join("dlss"));
     }
-    if let Some(dlss) = std::env::var_os("DARNER_DLSS_PATH").filter(|v| !v.is_empty()) {
-        candidates.push(PathBuf::from(dlss));
-    }
+    candidates.extend(dlss_path);
+    candidates.extend(fetched);
     candidates
+}
+
+#[cfg(test)]
+#[test]
+fn streamline_is_looked_for_beside_the_exe_then_in_the_model_folder_then_in_the_download() {
+    let exe = Path::new(r"C:\Darner");
+    let dirs = usual_dirs_from(Some(exe), Some(PathBuf::from(r"D:\dlss")), Some(PathBuf::from(r"E:\fetched")));
+    assert_eq!(
+        dirs,
+        [exe.join("streamline"), exe.join("dlss"), PathBuf::from(r"D:\dlss"), PathBuf::from(r"E:\fetched")]
+    );
+    assert_eq!(usual_dirs_from(None, None, None), Vec::<PathBuf>::new());
 }
 
 /// What Streamline loads from its folder for frame generation, besides the
@@ -268,7 +291,7 @@ pub(crate) fn init() {
 
 fn load_and_init() -> Result<(), String> {
     let dir = dir().ok_or_else(|| {
-        format!("no {INTERPOSER} found (DARNER_STREAMLINE_DIR, <exe>\\streamline, <exe>\\dlss)")
+        format!("no {INTERPOSER} found (DARNER_STREAMLINE_DIR, <exe>\\streamline, <exe>\\dlss, DARNER_DLSS_PATH, the download of `darner get-dlss`)")
     })?;
     let path = std::path::absolute(dir.join(INTERPOSER)).map_err(|e| e.to_string())?;
     if !path.is_file() {
