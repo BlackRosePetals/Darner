@@ -67,7 +67,9 @@ pub(crate) fn all_with(title_memory: bool) -> Vec<HleModule> {
         xmem::module(),
         xsystem::module(),
     ];
-    if title_memory {
+    // (Also with the write-combined heap as card memory the CPU maps,
+    // `DARNER_REBAR_POOLS=1`: its release is ours to make.)
+    if title_memory || darner_gpu::rebar_pool::asked() {
         all.push(xmem::release_module());
     }
     all

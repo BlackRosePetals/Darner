@@ -1476,7 +1476,20 @@ fn into_destination(
     // SAFETY: the title's destination holds `destination_size` bytes, at
     // least `len`, and nothing else writes it until completion.
     let out = unsafe { std::slice::from_raw_parts_mut(request.destination.cast::<u8>(), len) };
-    let done = fill(out);
+    // A destination in card memory the CPU maps (`DARNER_REBAR_POOLS=1`,
+    // `darner_gpu::rebar_pool`): decoded in the PC's memory, then copied in
+    // whole. Inflating reads back what it wrote (its matches), and a read of
+    // that memory costs about a microsecond a load.
+    let done = if darner_gpu::rebar_pool::contains(request.destination as u64, len as u64) {
+        let mut staged = vec![0u8; len];
+        let done = fill(&mut staged);
+        if let Ok(n) = done {
+            out[..n.min(len)].copy_from_slice(&staged[..n.min(len)]);
+        }
+        done
+    } else {
+        fill(out)
+    };
     // The GPU side is told the bytes changed once they are in: `fill` reads
     // the file and decodes, and told before it a submission or a texture
     // drain that began meanwhile took the destination half written, with

@@ -142,6 +142,13 @@ pub(crate) struct Shadow {
     held: crate::finals::Held,
     /// Its place in a heap shared with other copies (`crate::ownedslab`).
     slab: Option<crate::ownedslab::Placed>,
+    /// Of a copy shaped as memory the GPU owns: a buffer placed in a pool of
+    /// card memory the CPU maps that IS the title's memory there
+    /// (`crate::rebar_pool`, `DARNER_REBAR_POOLS=1`; [`Shadow::rebar_copy`]).
+    /// Nothing is copied either way: the title writes the bytes the card
+    /// reads, and what shaders write is in title memory. The ticket counts
+    /// the placement alive in its pool until the copy goes.
+    rebar: Option<crate::rebar_pool::Ticket>,
 }
 
 /// The host heap a copy's buffer is placed in, from [`LEAD`] to its end,
@@ -1571,6 +1578,12 @@ pub(crate) fn taken_copies() -> [u64; 2] {
 /// [`OWNED_LIVE`].
 static UPLOADED_LIVE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
+/// Copies placed in a pool of card memory the CPU maps
+/// ([`Shadow::rebar_copy`]): how many, the bytes of title memory they show,
+/// and (since the start) the bytes shaders were declared to write in them,
+/// which stay in title memory with nothing copied back.
+pub(crate) static REBAR_LIVE: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
 /// For the buffer objects' lines: [`UPLOADED_LIVE`].
 #[cfg_attr(not(feature = "diagnostics"), allow(dead_code))]
 pub(crate) fn uploaded_copies() -> [u64; 2] {
@@ -1598,6 +1611,9 @@ impl Drop for Shadow {
             UPLOADED_LIVE[1].fetch_sub(self.len.next_multiple_of(1 << 16), Ordering::Relaxed);
         } else if self.fed {
             // Not among the copies of memory the GPU owns.
+        } else if self.rebar.is_some() {
+            REBAR_LIVE[0].fetch_sub(1, Ordering::Relaxed);
+            REBAR_LIVE[1].fetch_sub(self.len, Ordering::Relaxed);
         } else if self.owned {
             OWNED_LIVE[0].fetch_sub(1, Ordering::Relaxed);
             OWNED_LIVE[1].fetch_sub(self.len.next_multiple_of(1 << 16), Ordering::Relaxed);
@@ -2040,6 +2056,11 @@ impl Shadow {
             }
             return first;
         }
+        // A pool of card memory the CPU maps (`crate::rebar_pool`): the
+        // title's memory itself, nothing to note.
+        if self.rebar.is_some() {
+            return first;
+        }
         #[cfg(feature = "diagnostics")]
         crate::regions::kept(address as usize, len as usize);
         #[cfg(not(feature = "diagnostics"))]
@@ -2110,6 +2131,7 @@ impl Shadow {
             readback: None,
             held: Default::default(),
             slab: None,
+            rebar: None,
         }
     }
 
@@ -2206,7 +2228,54 @@ impl Shadow {
     /// ([`Shadow::fed_copy`]): they have that shape, but title memory holds
     /// their bytes too, and the layer's readers read them there.
     pub(crate) fn owned(&self) -> bool {
-        self.owned && self.uploaded.is_none() && !self.fed
+        self.owned && self.uploaded.is_none() && !self.fed && self.rebar.is_none()
+    }
+
+    /// The copy of title memory `[start, start + len)` lying wholly in a
+    /// pool of card memory the CPU maps (`crate::rebar_pool`,
+    /// `DARNER_REBAR_POOLS=1`): a buffer placed in the pool's heap from the
+    /// 64 KiB line at or below `start` to the line at or past the end, so
+    /// the copy starts at that line (a heap places buffers on 64 KiB) and
+    /// [`Shadow::offset`] stays the buffer's own. Shaped as
+    /// [`Shadow::owned_copy`]'s, so that everything that binds, views or
+    /// keeps a copy works on it unchanged: nothing refreshes it, guards it,
+    /// compares it or copies it back. Unlike memory the GPU owns, title
+    /// memory holds its bytes ([`Shadow::owned`] is false): they are the
+    /// same bytes. `None` if the pool is gone or the host made no buffer
+    /// (the caller makes a copy as before).
+    fn rebar_copy(start: u64, len: u64, window: bool) -> Option<Shadow> {
+        const LINE: u64 = 1 << 16;
+        let at = start & !(LINE - 1);
+        let end = (start + len.max(1)).next_multiple_of(LINE);
+        let (buffer, ticket) = crate::rebar_pool::place(at as usize, end as usize)?;
+        crate::host::name(&buffer, || format!("title memory {start:#x}+{len:#x}, placed in the ReBAR pool"));
+        // SAFETY: a live buffer.
+        let gpu = unsafe { buffer.GetGPUVirtualAddress() };
+        let mut shadow = Shadow::new(buffer, std::ptr::null_mut(), gpu, at, start + len - at);
+        *shadow.watched.get_mut() = NOT_WATCHED;
+        shadow.window = window;
+        shadow.owned = true;
+        shadow.rebar = Some(ticket);
+        REBAR_LIVE[0].fetch_add(1, Ordering::Relaxed);
+        REBAR_LIVE[1].fetch_add(shadow.len, Ordering::Relaxed);
+        Some(shadow)
+    }
+
+    /// Whether this copy is placed in a pool of card memory the CPU maps
+    /// that the title has freed since (`crate::rebar_pool`): its buffer
+    /// still holds the old pool's heap, but the title's memory there is no
+    /// longer that heap. Such a copy is made anew when asked for (counted).
+    pub(crate) fn rebar_stale(&self) -> bool {
+        self.rebar.as_ref().is_some_and(crate::rebar_pool::Ticket::stale)
+    }
+
+    /// [`Shadow::rebar_stale`], counted as a race caught (`crate::rebar_pool`).
+    fn rebar_stale_counted(&self) -> bool {
+        let stale = self.rebar_stale();
+        if stale && let Some(ticket) = &self.rebar {
+            crate::rebar_pool::stale_use(self.start, self.len, ticket.generation());
+        }
+        stale
     }
 
     /// The title's graphics heap fed (`crate::heapfeed`): a buffer in the
@@ -2372,6 +2441,14 @@ impl Shadow {
         // holds it, as any copy it uses.
         if self.fed {
             list.hold_copy(self);
+            return;
+        }
+        // Placed in a pool of card memory the CPU maps (`crate::rebar_pool`):
+        // what shaders write is in title memory itself, nothing to bring
+        // back. The list holds the copy (and with it the placement).
+        if self.rebar.is_some() {
+            list.hold_copy(self);
+            REBAR_LIVE[2].fetch_add(len, Ordering::Relaxed);
             return;
         }
         let len = len.min(self.left(address));
@@ -3503,6 +3580,8 @@ impl Shadow {
             "uploaded"
         } else if self.fed {
             "fed"
+        } else if self.rebar.is_some() {
+            "rebar pool"
         } else if self.owned {
             "owned"
         } else if self.card.is_some() {
@@ -4554,6 +4633,10 @@ enum Plan {
     /// fed heap's copy, which the heap's title buffer `[.0, .1)` is made
     /// and filled as if it is not yet ([`fed_for`]).
     Fed(u64, u64),
+    /// Title memory wholly in a pool of card memory the CPU maps
+    /// (`DARNER_REBAR_POOLS=1`): a buffer placed in it
+    /// ([`Shadow::rebar_copy`]), else as [`Plan::Mirrored`].
+    Rebar,
     /// A buffer in the title's write-combined heap with `DARNER_WC_BAR`:
     /// one copy in card memory the CPU maps ([`wc_bar_copy`]), else as
     /// [`Plan::Mirrored`].
@@ -4628,7 +4711,10 @@ fn lookup(address: u64, len: u64, end: u64) -> Option<Arc<Shadow>> {
                 return missed(map, address, end, len);
             };
             let entry = &map[&key];
-            if let Some(shadow) = &entry.shadow {
+            // A copy placed in a pool the title freed since
+            // (`crate::rebar_pool`): made anew below, as for a buffer
+            // object's copy that left its class.
+            if let Some(shadow) = entry.shadow.as_ref().filter(|s| !s.rebar_stale_counted()) {
                 // The fed heap, which is no buffer object's: its copy stands
                 // until the table is opened, and the thread keeps the answer
                 // (under the read lock: the count is the table's as read).
@@ -4676,6 +4762,7 @@ fn lookup(address: u64, len: u64, end: u64) -> Option<Arc<Shadow>> {
                     let (from, to) = heap.unwrap_or((key.0, key.0 + bytes));
                     Plan::Fed(from, to)
                 }
+                _ if crate::rebar_pool::contains(key.0, bytes.max(1)) => Plan::Rebar,
                 _ if wc_bar(bytes, entry.allow_uav) && crate::regions::in_wc_heap(key.0 as usize, bytes as usize) => Plan::WcBar,
                 _ => Plan::Mirrored,
             };
@@ -4688,6 +4775,10 @@ fn lookup(address: u64, len: u64, end: u64) -> Option<Arc<Shadow>> {
             Plan::Owned => Arc::new(Shadow::owned_copy(key.0, bytes, false)?),
             Plan::Fed(from, to) => match fed_for(key.0, bytes, from, to) {
                 Some(fed) => fed,
+                None => Arc::new(mirrored(key.0, bytes)?),
+            },
+            Plan::Rebar => match Shadow::rebar_copy(key.0, bytes, false) {
+                Some(copy) => Arc::new(copy),
                 None => Arc::new(mirrored(key.0, bytes)?),
             },
             Plan::WcBar => match wc_bar_copy(key.0, bytes) {
@@ -4713,7 +4804,8 @@ fn lookup(address: u64, len: u64, end: u64) -> Option<Arc<Shadow>> {
             };
             // An uploaded copy of a buffer object that left its class is
             // replaced; any other copy another thread stored is the answer.
-            let stale = !seen.in_class && entry.shadow.as_ref().is_some_and(|s| s.uploaded.is_some());
+            let stale = (!seen.in_class && entry.shadow.as_ref().is_some_and(|s| s.uploaded.is_some()))
+                || entry.shadow.as_ref().is_some_and(|s| s.rebar_stale());
             if !stale && let Some(shadow) = &entry.shadow {
                 let shadow = shadow.clone();
                 drop(map);
@@ -5103,6 +5195,13 @@ fn loose(address: u64, end: u64, unsized_ask: bool) -> Option<Arc<Shadow>> {
             shadow.unsized_asks.fetch_add(1, Ordering::Relaxed);
         }
     };
+    // A window placed in a pool the title freed since (`crate::rebar_pool`):
+    // let go (the lists holding it keep it), and made anew below.
+    if map.get(&(start, len)).is_some_and(|s| s.rebar_stale_counted())
+        && let Some(old) = map.remove(&(start, len))
+    {
+        crate::host::retire(old);
+    }
     if let Some(shadow) = map.get(&(start, len)) {
         // Every ask is checked here as when a window is made: a buffer
         // taken since the window was made may lie in its reach (an ask
@@ -5156,6 +5255,18 @@ fn loose(address: u64, end: u64, unsized_ask: bool) -> Option<Arc<Shadow>> {
                 std::panic::Location::caller(),
             );
         }
+    }
+    // Wholly in a pool of card memory the CPU maps (`DARNER_REBAR_POOLS=1`):
+    // placed there, the title's own bytes, kept for the run as memory the
+    // GPU owns is (nothing to refresh, so nothing to let go when idle).
+    if crate::rebar_pool::contains(start, len)
+        && let Some(placed) = Shadow::rebar_copy(start, len, true)
+    {
+        let shadow = Arc::new(placed);
+        note(&shadow);
+        map.insert((start, len), shadow.clone());
+        crate::descriptor::stage::changed(start, start + len);
+        return Some(shadow);
     }
     // Mapped in the card's memory, with room (`window_mapped_most`).
     let mapped = window_mapped_for(len);

@@ -41,11 +41,32 @@ Stage 1 is in `base-next`. The base already puts its own buffers in card memory 
 | `DARNER_WINDOWS_BAR_PERCENT` | ported (50 to 97, in place of the layer's four fifths) | unset |
 | "ReBAR forces the upload relay and owned path off" | nothing to force: the base has neither path | - |
 | `DARNER_WC_BAR` | ported (stage 2): a buffer in the title's write-combined heap gets one copy in card memory the CPU maps, shaders' writes stay there; modes 1, 2 and 3/smart as in Darner, the cutoff Darner's `DARNER_WC_NO_BACK` one as its launcher sets it (1 MiB) | off, as in Darner |
-| `DARNER_REBAR_POOLS`, `DARNER_REBAR_READ_HIGH` | stage 3: the title's write-combined pool as a `GPU_UPLOAD` heap at the title's own address (`xmem` hook, address steering, reads through the card) | off in Darner |
-| `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE` | stage 3: need the pools and Darner's card steps (`host/card_steps.rs`), which the base does not have | wait on, fills alone off |
-| `DARNER_REBAR_BACK_SKIP` | stage 3: needs the pools and Darner's texture read-back (`texback.rs`) | on |
+| `DARNER_REBAR_POOLS` (no F1 row, in Darner neither) | ported (stage 3, `rebar_pool.rs`): the title's write-combined heap as a `GPU_UPLOAD` heap at an address steered into the title's window (`xmem` hook); title buffers and windows wholly in it are buffers placed in the heap (`shadow.rs` `Shadow::rebar_copy`), not copies; not write-watched; Darner's CPU reads of it of 4 KiB or more go through the card; DirectStorage decodes into RAM, then copies in | off: `1` turns it on, and only with ReBAR on. (Darner's own switch is on unless `0`, but acts only with ReBAR on, which is off by default: the same for a default player. Here it waits for `1` until a game run has checked the base's pipeline with it.) |
+| `DARNER_REBAR_READ_HIGH` | ported: the pool's card-read copy queues at high priority | off (`1` on), as in Darner |
+| `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE` | wait: they act only in Darner's card steps (`host/card_steps.rs`: title copies and fills into or out of a pool done on the card), which the base does not have; the base does those copies and fills on the CPU, reading the pool through the card | wait on, fills alone off (Darner) |
+| `DARNER_REBAR_BACK_SKIP` | wait: acts only in Darner's texture read-back retiled by the card into a pool (`texback.rs`), which the base does not have | on (Darner) |
 | `DARNER_PORTED_USE_POOL` | with Darner's ported-core path, not in the base | on in Darner's test profile |
 | `DARNER_HW_RT_INPLACE_BARRIERS` | with Darner's in-place hardware RT, not in the base | unset |
 
-Stages 2 and 3 change no default: every switch they bring is off by default in Darner, or only acts with the pools on.
+Stages 2 and 3 change no default: every switch they bring is off by default, or only acts with the pools on.
+
+### ReBAR pools: where the base's pipeline differs from Darner's
+
+Who owns what, in the base, for `DARNER_REBAR_POOLS`:
+
+| What | Darner | The base |
+|---|---|---|
+| The pool (heap, whole buffer, CPU mapping) | made by the title's thread in `XMemVirtualAlloc` (after `warm`, before the title-window gate); a registry under one lock | the same thread and call (the base has no title-window gate); `Registry::make` takes a slot first (4 at most) and one steering lock, so two threads never steer at once |
+| What is placed in it | `port::place_in` (renderer port), held by `inplace::Placed` | `shadow::lookup` (any recording thread) makes `Shadow::rebar_copy`; the copy owns its placed buffer and a `Ticket` |
+| Who keeps a placement alive | the lists and port buffers that hold `Placed` | the lists that hold the copy (`HostList::hold_copy`) until their flight lands; a copy let go or replaced goes through `host::retire` |
+| Submit order | every title list on one host queue, under the submission lock; flights land in order (`execute_late`) | the title's `ExecuteCommandLists` thread under the submission lock (`Host::submit`); graphics and compute host queues, each with its fence, plus the layer's copy queue; flights land later (`execute_late`, `land`) |
+| Fence/signal order | one host fence, signalled behind each submission; retirement by submission count (lists queued and not begun counted too) | the same; the title's waits put one host queue behind the other (`Host::order`); retirement counts submissions (started/finished) across both queues, with the window before a submission's stamp held by `SUBMIT_WINDOW` |
+| When the title frees the pool | `free` unmaps and drops at once; placements keep the heap by reference | ranges unpublished at once (no new placement), the heap and mapping handed to `host::retire` (they go after every submission running then, on either queue); placements keep the heap until their copies go |
+| CPU reads of the pool | counted by path; fills, read-backs and page buffers read through one card queue (one lock) | every read of title memory of ours passes `host::read_to`: 4 KiB or more wholly in a pool goes through the card, on two reader queues (a thread waits only when both are busy); smaller reads counted by the line asking |
+| Copies and fills into or out of the pool on the card | card steps (`Src::Pool`, `To::Pool`), `COPY_WAIT`, `FILLS_ALONE` | none: done on the CPU as before (writes cost nothing more; reads go through the card) |
+| Textures in the pool | detiled by the card from the pool; read-backs retiled into it (`BACK_SKIP`) | read as before, through the card when 4 KiB or more |
+| Write watch | skipped for the pool | skipped for the pool (`watch::writes`, `ask_ahead`, `ask_once`): a copy there is placed, so nothing asks |
+| When memory may be reused | the title's allocator, as on the console | the same; the base's on-demand commit of the heap (`wcdemand`) is off for a pool, which is committed whole |
+
+Races caught (`rebar_pool::Race`): each is counted and said in a `ReBAR pool: ... (DARNER_REBAR_POOLS)` warning, the first four and then at every power of two; the counts are on the minute's `ReBAR pools (DARNER_REBAR_POOLS=1): ...` line. Make contended (waited for another steering), exhausted (no slot), overlap (a mapping over a live pool), freed in flight (heap kept for running work), freed with placements alive, freed twice, freed not at the base, decommit in a pool (answered as done), gone before placement (freed during the hand-off), stale use (a copy of a freed pool asked again: made anew), reader contended, reader broken (a card read past 10 s).
 

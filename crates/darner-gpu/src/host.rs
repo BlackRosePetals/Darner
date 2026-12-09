@@ -14237,6 +14237,7 @@ pub(crate) fn read_into(src: *const u8, dst: &mut [u8]) -> bool {
 /// [`read_into`] with no count of reads inside buffers the GPU owns: for
 /// the one reader that is meant to read them, the upload of a taken
 /// buffer's bytes to its copy on the card (`crate::shadow`).
+#[track_caller]
 pub(crate) fn read_title(src: *const u8, dst: &mut [u8]) -> bool {
     #[cfg(feature = "diagnostics")]
     crate::regions::read_any(src as usize, dst.len());
@@ -14245,15 +14246,25 @@ pub(crate) fn read_title(src: *const u8, dst: &mut [u8]) -> bool {
 
 /// Copies `len` bytes from `src` to `dst` unless a source page is not
 /// readable.
+#[track_caller]
 fn read(src: *const u8, dst: *mut u8, len: usize) -> bool {
     read_to(src, dst, len, true)
 }
 
 /// [`read`]; in place ([`crate::safecopy`]) only with `in_place` (the
 /// destination is memory of ours) and where the source is known readable.
+#[track_caller]
 fn read_to(src: *const u8, dst: *mut u8, len: usize, in_place: bool) -> bool {
     use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    // A source in a pool of card memory the CPU maps (`DARNER_REBAR_POOLS=1`;
+    // a CPU read of it is about 1 us a load): read through the card when it
+    // is big enough, else counted by the line asking. One load with no pool.
+    // SAFETY: with `in_place` the destination is memory of ours, writable
+    // for `len` bytes, that nothing else writes meanwhile.
+    if in_place && let Some(done) = unsafe { crate::rebar_pool::read_title(src as usize, dst, len) } {
+        return done;
+    }
     // In place, with no call into the system (`crate::safecopy`), where
     // the source is known readable; else the kernel, as before.
     if in_place && crate::safecopy::read(src, dst, len) {
@@ -14305,6 +14316,9 @@ pub(crate) fn on_wine() -> bool {
 pub(crate) fn write_mapped(dst: *mut u8, src: *const u8, len: usize) {
     use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    // (Into a pool of card memory the CPU maps, `DARNER_REBAR_POOLS`: a
+    // write, which costs nothing more there; counted.)
+    crate::rebar_pool::wrote(dst as usize, len);
     // Under Wine, writes into our own process (`NtWriteVirtualMemory`,
     // `WriteProcessMemory`) are wineserver requests, thousands a second
     // in gameplay behind one busy server thread; a read of our own process
@@ -15191,6 +15205,7 @@ impl Meter {
             crate::reflex::line();
             crate::cardzones::report();
             crate::shadow::memory_line();
+            crate::rebar_pool::line();
             crate::descriptor::fill_line();
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();

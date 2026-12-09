@@ -84,7 +84,9 @@ pub(crate) fn ask_ahead(ranges: &[(usize, usize)]) {
     let _zone = darner_tracy::zone!("write watch: ask ahead");
     let mut pieces: Vec<(usize, usize)> = ranges
         .iter()
-        .filter(|r| r.0 < r.1)
+        // (A pool of card memory the CPU maps, `crate::rebar_pool`, is not
+        // write-watched: an asking over it would fail the whole run.)
+        .filter(|r| r.0 < r.1 && !crate::rebar_pool::overlaps(r.0, r.1 - r.0))
         .map(|&(start, end)| (start / PAGE, end.div_ceil(PAGE)))
         .collect();
     // Known views would fail the asking of every run they are in: left to
@@ -273,6 +275,14 @@ pub(crate) fn ask_ahead_done() {
 /// ([`wrote`]) or end the asking ([`ask_once_end`]).
 pub(crate) fn ask_once(ranges: &[(usize, usize)]) {
     let _zone = darner_tracy::zone!("write watch: one asking");
+    // (A pool of card memory the CPU maps is not write-watched: left out.)
+    let kept: Vec<(usize, usize)>;
+    let ranges = if crate::rebar_pool::any() {
+        kept = ranges.iter().copied().filter(|r| !crate::rebar_pool::overlaps(r.0, r.1.saturating_sub(r.0))).collect();
+        &kept[..]
+    } else {
+        ranges
+    };
     ask_once_end();
     ask_ahead(ranges);
     let mut j = journal_write();
@@ -436,6 +446,13 @@ pub(crate) fn writes(start: usize, end: usize) -> Option<(u64, Vec<(usize, u64)>
     let _zone = darner_tracy::zone_fine!("write watch: writes in a range");
     use windows_sys::Win32::System::Memory::GetWriteWatch;
     const WRITE_WATCH_FLAG_RESET: u32 = 1;
+    // A pool of card memory the CPU maps (`crate::rebar_pool`) is not
+    // write-watched: the kernel refuses an asking of it, and guarding would
+    // protect pages of a driver's mapping. Neither watched nor guarded: the
+    // caller copies the whole range (through the card, `crate::host`).
+    if crate::rebar_pool::overlaps(start, end.saturating_sub(start)) {
+        return None;
+    }
     let (first, last) = (start / PAGE, end.div_ceil(PAGE));
     // Fast read-only path: when asked ahead for the submission, parallel
     // refresh threads share the journal without serializing on a mutex.

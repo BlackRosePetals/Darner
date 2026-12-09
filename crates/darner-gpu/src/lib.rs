@@ -17,6 +17,9 @@
 
 mod submitzones;
 mod barcap;
+/// The title's write-combined heap as card memory the CPU maps (`DARNER_REBAR_POOLS=1`; ReBAR
+/// stage 3, off by default).
+pub mod rebar_pool;
 pub mod framewaits;
 #[cfg(feature = "aftermath")]
 mod aftermath;
