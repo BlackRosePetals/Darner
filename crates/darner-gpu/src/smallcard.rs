@@ -115,6 +115,31 @@ pub fn card_memory_mb() -> Option<u64> {
     None
 }
 
+/// The card the host device will be made on, as [`card_memory_mb`] picks it: its name and its
+/// driver package version as the system counts it (`IDXGIAdapter::CheckInterfaceSupport`; 0: not
+/// given). `None` where there is no hardware adapter. Keys the preload's shared done mark
+/// (`DARNER_WARM_SHARED=1`, `darner::preload::start`).
+pub fn card_and_driver() -> Option<(String, i64)> {
+    use windows::Win32::Graphics::Dxgi::*;
+    // SAFETY: plain DXGI queries that fill our structures.
+    unsafe {
+        let factory = CreateDXGIFactory2::<IDXGIFactory6>(DXGI_CREATE_FACTORY_FLAGS(0)).ok()?;
+        let mut idx = 0u32;
+        while let Ok(adapter) = factory.EnumAdapterByGpuPreference::<IDXGIAdapter1>(idx, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE) {
+            idx += 1;
+            let Ok(desc) = adapter.GetDesc1() else { continue };
+            if desc.Flags & (DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32) != 0 {
+                continue;
+            }
+            let len = desc.Description.iter().position(|&c| c == 0).unwrap_or(desc.Description.len());
+            let name = String::from_utf16_lossy(&desc.Description[..len]);
+            let driver = adapter.CheckInterfaceSupport(&<IDXGIDevice as windows::core::Interface>::IID).unwrap_or(0);
+            return Some((name, driver));
+        }
+    }
+    None
+}
+
 /// The console for a start that names none: Series S (`true`) on a card of
 /// 8 GB or less ([`series_s_for`]), and the card's MB for the log.
 pub fn console_for_card() -> (bool, Option<u64>) {
