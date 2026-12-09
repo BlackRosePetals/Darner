@@ -42,7 +42,6 @@ pub(crate) enum Control {
 
 impl Control {
     /// The line that says it, without the newline.
-    #[cfg(test)]
     pub(crate) fn line(self) -> String {
         match self {
             Control::Limit(p) => format!("limit {p}"),

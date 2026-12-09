@@ -23,6 +23,8 @@ mod picture;
 mod pieces;
 mod preload;
 mod preload_gate;
+#[cfg(windows)]
+mod preload_ui;
 mod preload_resume;
 mod preload_scope;
 mod record_guard;
