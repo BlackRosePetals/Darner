@@ -115,6 +115,7 @@
         "look.section.pad": "Controller",
         "look.section.panel_small": "Small panel",
         "look.section.panels": "Performance panels",
+        "look.section.shaders": "Shaders",
         "look.section.start": "Start",
         "look.section.untested": "Untested: read by the title, their effect here is not known",
         "look.section.upscaler": "Upscaler",

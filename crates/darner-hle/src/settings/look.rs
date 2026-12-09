@@ -50,8 +50,10 @@ pub(super) enum Item {
     Export,
     /// Reads such a file, chosen in a dialog, and applies it.
     Import,
-    /// Starts the game again (two presses).
-    Restart,
+    /// Starts the game again (two presses): at once (`look.restart`), after
+    /// preloading the shaders (`look.preload`) or after clearing them
+    /// (`look.clear_shaders`); the text keys' prefix.
+    Restart(&'static str),
     /// Keyboard driving (takes effect after a restart).
     KeyboardDriving,
 }
@@ -123,7 +125,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ),
         ],
     ),
-    ("look.tab.tools", &[("look.section.menu", &["*style", "*see", "*text", "*export", "*import", "*restart"])]),
+    ("look.tab.tools", &[("look.section.menu", &["*style", "*see", "*text", "*export", "*import", "*restart"]), ("look.section.shaders", &["*preload", "+preload_workers", "*clear_shaders"])]),
 ];
 
 /// The untested options' tabs, by their keys.
@@ -176,7 +178,13 @@ fn tabs(s: &State) -> Vec<Tab> {
                                 return Some(Item::Heap);
                             }
                             if k == "*restart" {
-                                return Some(Item::Restart);
+                                return Some(Item::Restart("look.restart"));
+                            }
+                            if k == "*preload" {
+                                return Some(Item::Restart("look.preload"));
+                            }
+                            if k == "*clear_shaders" {
+                                return Some(Item::Restart("look.clear_shaders"));
                             }
                             if k == "*export" {
                                 return Some(Item::Export);
@@ -285,7 +293,7 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             }
         }
         Item::KeyboardDriving => menu::set_keyboard_driving(s, to != 0),
-        Item::Restart | Item::Export | Item::Import => {}
+        Item::Restart(_) | Item::Export | Item::Import => {}
     }
 }
 
@@ -298,7 +306,11 @@ pub(super) fn act_on(s: &mut State, act: u32) {
     let tab = s.menu.look.tab;
     let list = rows(&tabs[tab]);
     let at = s.menu.look.row[tab].min(list.len().saturating_sub(1));
-    let armed = s.menu.note.as_deref() == Some(t("look.restart.again"));
+    // A restart row pressed once: its "press again" note stands.
+    let armed = match list.get(at) {
+        Some(Item::Restart(key)) => s.menu.note.as_deref() == Some(t(&format!("{key}.again"))),
+        _ => false,
+    };
     s.menu.note = None;
     // Reset the tab? Yes or no, nothing else.
     if s.menu.look.ask_reset {
@@ -362,12 +374,19 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                     s.menu.note = Some(super::share::start_import(s));
                 }
             }
-            Some(Item::Restart) => {
+            Some(&Item::Restart(key)) => {
                 if act & CONFIRM != 0 {
                     if !armed {
-                        s.menu.note = Some(t("look.restart.again").to_owned());
-                    } else if !super::extra::restart() {
-                        s.menu.note = Some(t("look.restart.failed").to_owned());
+                        s.menu.note = Some(t(&format!("{key}.again")).to_owned());
+                    } else {
+                        let done = match key {
+                            "look.preload" => super::extra::restart_to_preload(),
+                            "look.clear_shaders" => super::extra::restart_to_clear_shaders(),
+                            _ => super::extra::restart(),
+                        };
+                        if !done {
+                            s.menu.note = Some(t(&format!("{key}.failed")).to_owned());
+                        }
                     }
                 }
             }
@@ -585,10 +604,10 @@ fn view(s: &State) -> View {
                     dim: false,
                     pending: false,
                 },
-                Item::Restart => Line::Row {
-                    label: t("look.restart.label").to_owned(),
-                    value: t("look.restart.value").to_owned(),
-                    values: vec![t("look.restart.value").to_owned()],
+                Item::Restart(key) => Line::Row {
+                    label: t(&format!("{key}.label")).to_owned(),
+                    value: t(&format!("{key}.value")).to_owned(),
+                    values: vec![t(&format!("{key}.value")).to_owned()],
                     control: Control::Choice,
                     dim: false,
                     pending: false,
@@ -716,9 +735,9 @@ fn view(s: &State) -> View {
             Vec::new(),
             vec![t("look.share.effect").to_owned()],
         ),
-        Some(Item::Restart) => (
-            t("look.restart.label").to_owned(),
-            t("look.restart.about").to_owned(),
+        Some(Item::Restart(key)) => (
+            t(&format!("{key}.label")).to_owned(),
+            t(&format!("{key}.about")).to_owned(),
             Vec::new(),
             Vec::new(),
         ),

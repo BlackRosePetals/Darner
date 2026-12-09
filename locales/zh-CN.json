@@ -118,6 +118,7 @@
         "look.section.pad": "手柄",
         "look.section.panel_small": "小面板",
         "look.section.panels": "性能面板",
+        "look.section.shaders": "着色器",
         "look.section.start": "启动",
         "look.section.untested": "未测试：由游戏读取，在此的效果未知",
         "look.section.upscaler": "超分辨率方式",
