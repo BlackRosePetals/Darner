@@ -45,6 +45,8 @@ darner-shader = { workspace = true, features = ["host"] }
 diagnostics = []
 # NVIDIA's Aftermath (`aftermath.rs`): off in every build unless asked for.
 aftermath = []
+# The benchmark kit's remote block (`remote.rs`, `DARNER_REMOTE`): off by default.
+bench-remote = []
 
 [lints]
 workspace = true

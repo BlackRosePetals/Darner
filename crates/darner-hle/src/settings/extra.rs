@@ -866,6 +866,7 @@ fn restart_then(switch: Option<&str>) -> bool {
         Ok(_) => {
             println!("settings       menu: restarting{}", switch.map(|s| format!(" with {s}=1")).unwrap_or_default());
             crate::modules::gameinput::shutdown();
+            darner_gpu::flush_frame_csv_on_exit();
             std::process::exit(0);
         }
         Err(e) => {

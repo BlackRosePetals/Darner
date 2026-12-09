@@ -612,6 +612,14 @@ pub(crate) fn making() -> u64 {
     make::waiting()
 }
 
+/// For the benchmark record (`crate::bench`), monotonic totals: host
+/// pipelines made without a blob and their µs, loaded from their blobs and
+/// their µs (from the lookup).
+pub(crate) fn library_counts() -> [u64; 4] {
+    use std::sync::atomic::Ordering::Relaxed;
+    [&blobs::MADE, &blobs::MAKE_US, &blobs::LOADED, &blobs::LOAD_US].map(|a| a.load(Relaxed))
+}
+
 /// Host pipelines loaded from the library and compiled so far (Darner's RAM
 /// trim, `crate::ramtrim`: a slice stops when it moved).
 pub(crate) fn made_so_far() -> u64 {

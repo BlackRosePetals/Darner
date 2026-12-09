@@ -8,8 +8,14 @@ static MAIN_IMAGE_BASE: AtomicUsize = AtomicUsize::new(0);
 
 /// Records where the title's main image is mapped. The title expects
 /// `GetModuleHandle(NULL)` and friends to return this, not our own exe.
+/// The remote block (`darner_gpu::remote`) is told the image's extent too:
+/// the only memory its code patches may change.
 pub fn set_main_image(base: usize) {
     MAIN_IMAGE_BASE.store(base, Ordering::Release);
+    if base != 0 {
+        let end = base as u64 + image_size(base) as u64;
+        darner_gpu::remote::set_title_image(base as u64, end);
+    }
 }
 
 pub fn main_image() -> Option<usize> {

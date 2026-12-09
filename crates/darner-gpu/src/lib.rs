@@ -170,6 +170,16 @@ mod refreshpace;
 pub mod start_notice;
 mod world;
 pub use world::world_since;
+// The bench kit's harness. The remote block (`DARNER_REMOTE`; opened only in a build with the
+// `bench-remote` feature): pads, tags, pins, screenshot requests and code patches an outside
+// tool sets. The in-game route (`DARNER_BENCH_ROUTE`): stepped by the remote block; off unless
+// its switch is set. The per-frame record (`DARNER_BENCH_CSV`): in every build, nothing runs
+// without its switch.
+pub mod remote;
+mod route;
+mod bench;
+pub use bench::flush_frame_csv_on_exit;
+mod screenshot;
 
 /// The build's name (the F1 menu's foot and the F3 panel name it).
 pub use host::build_name;

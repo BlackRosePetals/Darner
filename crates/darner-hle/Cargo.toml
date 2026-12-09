@@ -66,6 +66,8 @@ windows-sys = { workspace = true, features = [
 diagnostics = ["darner-gpu/diagnostics", "darner-loader/diagnostics"]
 # NVIDIA's Aftermath (`darner-gpu` `aftermath.rs`).
 aftermath = ["darner-gpu/aftermath"]
+# The benchmark kit's remote block (darner-gpu's `bench-remote`); off by default.
+bench-remote = ["darner-gpu/bench-remote"]
 
 [lints]
 workspace = true

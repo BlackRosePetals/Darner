@@ -916,6 +916,7 @@ fn wait_for(p: &Arc<Pending>, frame: u64) {
     }
     let waited = started.elapsed();
     BLOCKED_US.fetch_add(waited.as_micros() as u64, Ordering::Relaxed);
+    bench_wait(p, waited);
     if long_in_play(waited, holding_input()) {
         // Said for the first 16 and then at each power of two: which pipeline
         // a frame of the world stood for, and whether this thread made it.
@@ -1228,6 +1229,7 @@ fn wait_lasting(p: &Arc<Pending>, frame: u64) {
     }
     let whole = started.elapsed();
     BLOCKED_US.fetch_add(whole.as_micros() as u64, Ordering::Relaxed);
+    bench_wait(p, whole);
     let waited = whole.min(left);
     {
         let mut spent = SPENT.lock().unwrap_or_else(|e| e.into_inner());
@@ -1797,6 +1799,15 @@ fn progress_panel(made: u64, of: u64, loading_cache: bool) -> crate::overlay::Pa
     .fit(COLUMNS)
 }
 
+/// A pipeline wait of a draw or dispatch thread that ended, for the
+/// benchmark record (`crate::bench`): its time, and whether it ended
+/// without a usable pipeline.
+fn bench_wait(p: &Pending, waited: Duration) {
+    if crate::bench::on() {
+        crate::bench::PIPELINE_WAITS.record(waited, p.made.get().is_some_and(Option::is_some));
+    }
+}
+
 /// Title pipelines created (with shaders): graphics and mesh, compute.
 static CREATED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
@@ -1849,6 +1860,7 @@ fn wait(p: &Pending, frame: u64) {
     // taken by a thread waiting now).
     static SPENT: Mutex<(u64, Duration)> = Mutex::new((u64::MAX, Duration::ZERO));
     run_with_frame_budget(&SPENT, WAIT_BUDGET, frame, |left| {
+        let began = Instant::now();
         // (A graphics pipeline takes a driver well under the budget mostly;
         // one made here can take longer, and the frame's budget is spent then.)
         if !p.computes() && claim(p) {
@@ -1856,6 +1868,7 @@ fn wait(p: &Pending, frame: u64) {
         } else {
             until_made(p, left);
         }
+        bench_wait(p, began.elapsed());
     });
 }
 
@@ -1865,7 +1878,9 @@ fn wait_budgeted(p: &Pending, frame: u64, budget: Duration) {
     let _zone = darner_tracy::zone!("pipeline: budgeted worker wait");
     static SPENT: Mutex<(u64, Duration)> = Mutex::new((u64::MAX, Duration::ZERO));
     run_with_frame_budget(&SPENT, budget, frame, |left| {
+        let began = Instant::now();
         until_made(p, left);
+        bench_wait(p, began.elapsed());
     });
 }
 

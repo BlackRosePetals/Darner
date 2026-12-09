@@ -1176,6 +1176,9 @@ extern "system" fn present(
     _parameters: *const u8,
 ) -> HRESULT {
     darner_tracy::title_thread_name("title: presents");
+    // The benchmark record's title Present timing (`crate::bench`): entry
+    // here, return wherever this function returns. `None` while it is off.
+    let _bench = crate::bench::TitlePresent::enter();
     let _zones = crate::submitzones::enter(crate::submitzones::Place::Present);
     let _timed = crate::framewaits::call(crate::framewaits::Call::Present);
     #[cfg(feature = "diagnostics")]
@@ -1207,6 +1210,10 @@ extern "system" fn present(
     // still held a submission at a present" (once).
     release_held_at_present(crate::host::late());
     let frame = FRAMES.fetch_add(1, Ordering::Relaxed) + 1;
+    // An outside tool's pins, patches to the title's code (put in and taken
+    // out on this thread), the in-game route's step and screenshot requests
+    // (`DARNER_REMOTE`, only with the `bench-remote` feature).
+    crate::remote::presented(frame);
     if cfg!(feature = "diagnostics") && frame.is_power_of_two() {
         let (draws, dispatches) = crate::list::take_counts();
         let (drawn, dispatched) = {

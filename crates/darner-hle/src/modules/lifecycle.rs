@@ -471,6 +471,8 @@ fn end() {
     super::gameinput::shutdown();
     // Compiled host pipelines kept for the next run.
     darner_gpu::pipeline::save_pipeline_cache();
+    // The frame CSV (`DARNER_BENCH_CSV`) has its own writer thread: its last rows.
+    darner_gpu::flush_frame_csv_on_exit();
     // SAFETY: ends this process, as the console ends a suspended title.
     unsafe { TerminateProcess(GetCurrentProcess(), 0) };
 }
