@@ -39,6 +39,7 @@ Rows added from Darner because their code is in the base:
 - Invert map drag
 - PlayStation pads
 - ReBAR (Memory; off by default, as Darner ships it)
+- Tools: Darner folder, shader cache folder, and Darner's ACTIONS (reset all to play defaults, export save, import save, auto-detect run again with UNDO, zip logs for a bug report, close, save and close game, save and restart now, save for next start); the base's restart row is Darner's SAVE AND RESTART NOW, and the base's settings export and import stay beside them
 
 The rows below drive code the base does not have yet. Each one comes with its feature's port (see CARRY.md) and is not shown until then, so the menu has no rows that do nothing.
 
@@ -52,6 +53,5 @@ The rows below drive code the base does not have yet. Each one comes with its fe
 | Display and info | What limits FPS (F2 advisor), FPS at the top, FPS and stats position, tearing, frame pacing, keep screen on, idle power saver, skip start screen, world speaker volume |
 | Stats panel | none: Darner's own panel (its look, `overlay/dfont.rs` + `overlay/dstats.rs`, from Darner's `host/font.rs` and `host/panel.rs`) with every part (FPS, console and build, picture, GPU, memory, CPU, PC specs, history graphs, cost), the frame bar with a line for each of its parts, and the card's memory bar by the base's pools. Left out: the mouse on a bar part (every part has its own line instead), the start notice and the advisor (F2). |
 | Controls | Mouse capture, MNK switch, map key speed, English keyboard, direct mouse aim, other controllers (SDL), Stadia controller |
-| Tools | Darner and shader cache folders, reset, export and import game saves, auto-detect again, zip logs (preload shaders, preload workers and clear shader cache are in, under Tools > Shaders) |
 | Advanced (for tests) | Early depth test, relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, card compares from, constants heap in place, thin lists, join parts, async submit, recording threads, narrow bake waits, rain fog fix, record set guard, step over game checks |
 | Presets | Darner's PRESETS row (sets the preset rows at once) |

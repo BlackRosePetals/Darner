@@ -547,6 +547,8 @@ pub(super) fn close(s: &mut State) {
     mouse::set_capturing_rebind(false);
     s.menu.repeat = None;
     s.menu.note = None;
+    // IMPORT SAVE's and AUTO-DETECT's lists (UNDO lasts until F1 closes).
+    super::tools::close_list();
     s.menu.swallow = Some(Swallow::start(
         s.menu.held,
         s.menu.last_pad_buttons,

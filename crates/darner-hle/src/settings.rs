@@ -23,6 +23,7 @@ mod file;
 mod look;
 mod menu;
 mod share;
+mod tools;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -413,6 +414,7 @@ fn ours_status(target: Target) -> String {
     }
 }
 
+pub use tools::first_start_auto_detect;
 pub use extra::{PRELOAD_WORKERS, restart_to_clear_shaders, restart_to_preload, set_by_menu, shader_heap_is};
 
 /// The menu's own file beside the settings file (`menu::menu_file`).

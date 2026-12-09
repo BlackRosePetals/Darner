@@ -56,6 +56,20 @@ pub(super) enum Item {
     Restart(&'static str),
     /// Keyboard driving (takes effect after a restart).
     KeyboardDriving,
+    /// Darner's DARNER FOLDER (`false`) and SHADER CACHE FOLDER (`true`) rows
+    /// (`super::tools`, `darner_core::folders`).
+    Folder(bool),
+    /// Darner's Tools actions (`super::tools`): reset all to play defaults,
+    /// export and import the game's save, auto-detect run again, zip logs
+    /// for a bug report, close, save and close the game, save.
+    ResetAll,
+    ExportSave,
+    ImportSave,
+    AutoDetect,
+    ZipLogs,
+    Close,
+    SaveQuit,
+    SaveNow,
 }
 
 struct Section {
@@ -125,7 +139,19 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ),
         ],
     ),
-    ("look.tab.tools", &[("look.section.menu", &["*style", "*see", "*text", "*export", "*import", "*restart"]), ("look.section.shaders", &["*preload", "+preload_workers", "*clear_shaders"])]),
+    (
+        "look.tab.tools",
+        &[
+            ("look.section.menu", &["*style", "*see", "*text", "*export", "*import"]),
+            ("look.section.folders", &["*home_folder", "*cache_folder"]),
+            ("look.section.shaders", &["*preload", "+preload_workers", "*clear_shaders"]),
+            // Darner's ACTIONS, in its order (the base's restart is its SAVE AND RESTART NOW).
+            (
+                "look.section.actions",
+                &["*reset_all", "*export_save", "*import_save", "*auto_detect", "*zip_logs", "*close", "*save_quit", "*restart", "*save_now"],
+            ),
+        ],
+    ),
 ];
 
 /// The untested options' tabs, by their keys.
@@ -178,7 +204,10 @@ fn tabs(s: &State) -> Vec<Tab> {
                                 return Some(Item::Heap);
                             }
                             if k == "*restart" {
-                                return Some(Item::Restart("look.restart"));
+                                return Some(Item::Restart("look.save_restart"));
+                            }
+                            if let Some(item) = tools_item(k) {
+                                return Some(item);
                             }
                             if k == "*preload" {
                                 return Some(Item::Restart("look.preload"));
@@ -232,6 +261,38 @@ fn tabs(s: &State) -> Vec<Tab> {
     tabs
 }
 
+/// Darner's Tools rows by their `LAYOUT` keys.
+fn tools_item(key: &str) -> Option<Item> {
+    Some(match key {
+        "*home_folder" => Item::Folder(false),
+        "*cache_folder" => Item::Folder(true),
+        "*reset_all" => Item::ResetAll,
+        "*export_save" => Item::ExportSave,
+        "*import_save" => Item::ImportSave,
+        "*auto_detect" => Item::AutoDetect,
+        "*zip_logs" => Item::ZipLogs,
+        "*close" => Item::Close,
+        "*save_quit" => Item::SaveQuit,
+        "*save_now" => Item::SaveNow,
+        _ => return None,
+    })
+}
+
+/// The label, value and help key prefix of a Darner Tools action.
+fn tools_action(item: Item) -> Option<&'static str> {
+    Some(match item {
+        Item::ResetAll => "look.reset_all",
+        Item::ExportSave => "look.export_save",
+        Item::ImportSave => "look.import_save",
+        Item::AutoDetect => "look.auto",
+        Item::ZipLogs => "look.zip_logs",
+        Item::Close => "look.close",
+        Item::SaveQuit => "look.save_quit",
+        Item::SaveNow => "look.save_now",
+        _ => return None,
+    })
+}
+
 fn rows(tab: &Tab) -> Vec<Item> {
     tab.sections.iter().flat_map(|s| s.items.iter().copied()).collect()
 }
@@ -256,6 +317,10 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
+        Item::Folder(cache) if !super::tools::folder_fixed(cache) => {
+            let choices = super::tools::folder_choices(cache);
+            Some((choices.len(), super::tools::folder_at(cache, &choices)))
+        }
         _ => None,
     }
 }
@@ -293,7 +358,23 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             }
         }
         Item::KeyboardDriving => menu::set_keyboard_driving(s, to != 0),
-        Item::Restart(_) | Item::Export | Item::Import => {}
+        Item::Folder(cache) => {
+            let choices = super::tools::folder_choices(cache);
+            if let Some((value, _)) = choices.get(to) {
+                super::tools::set_folder(s, cache, value);
+            }
+        }
+        Item::Restart(_)
+        | Item::Export
+        | Item::Import
+        | Item::ResetAll
+        | Item::ExportSave
+        | Item::ImportSave
+        | Item::AutoDetect
+        | Item::ZipLogs
+        | Item::Close
+        | Item::SaveQuit
+        | Item::SaveNow => {}
     }
 }
 
@@ -311,7 +392,12 @@ pub(super) fn act_on(s: &mut State, act: u32) {
         Some(Item::Restart(key)) => s.menu.note.as_deref() == Some(t(&format!("{key}.again"))),
         _ => false,
     };
-    s.menu.note = None;
+    s.menu.note = super::tools::take_zip_note().map(str::to_owned);
+    // IMPORT SAVE's or AUTO-DETECT's list, in place of the rows.
+    if super::tools::list_open() {
+        super::tools::list_act(s, act);
+        return;
+    }
     // Reset the tab? Yes or no, nothing else.
     if s.menu.look.ask_reset {
         if act & CONFIRM != 0 {
@@ -382,11 +468,42 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                         let done = match key {
                             "look.preload" => super::extra::restart_to_preload(),
                             "look.clear_shaders" => super::extra::restart_to_clear_shaders(),
+                            "look.save_restart" => {
+                                super::tools::save_now(s);
+                                super::extra::restart()
+                            }
                             _ => super::extra::restart(),
                         };
                         if !done {
                             s.menu.note = Some(t(&format!("{key}.failed")).to_owned());
                         }
+                    }
+                }
+            }
+            Some(&Item::Folder(cache)) => {
+                if super::tools::folder_fixed(cache) {
+                    s.menu.note = Some(darner_core::i18n::format(
+                        "look.folder.fixed",
+                        &[&if cache { "DARNER_CACHE_DIR" } else { "DARNER_HOME" }],
+                    ));
+                } else {
+                    let choices = super::tools::folder_choices(cache);
+                    let (n, now) = (choices.len(), super::tools::folder_at(cache, &choices));
+                    let to = if act & RESET != 0 { 0 } else if back { (now + n - 1) % n } else { (now + 1) % n };
+                    super::tools::set_folder(s, cache, &choices[to].0);
+                }
+            }
+            Some(&item @ (Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::AutoDetect | Item::ZipLogs | Item::Close | Item::SaveQuit | Item::SaveNow)) => {
+                if act & CONFIRM != 0 {
+                    match item {
+                        Item::ResetAll => super::tools::reset_all(s),
+                        Item::ExportSave => super::tools::export_save(s),
+                        Item::ImportSave => super::tools::open_import(s),
+                        Item::AutoDetect => super::tools::run_auto(s),
+                        Item::ZipLogs => super::tools::zip_logs(s),
+                        Item::Close => menu::close(s),
+                        Item::SaveQuit => super::tools::save_and_quit(s),
+                        _ => super::tools::save_now(s),
                     }
                 }
             }
@@ -612,6 +729,32 @@ fn view(s: &State) -> View {
                     dim: false,
                     pending: false,
                 },
+                Item::Folder(cache) => {
+                    let choices = super::tools::folder_choices(cache);
+                    let fixed = super::tools::folder_fixed(cache);
+                    let pending = !fixed && super::tools::folder_pending(cache);
+                    pending_any |= pending;
+                    let value = if fixed { super::tools::folder_in_use(cache) } else { choices[super::tools::folder_at(cache, &choices)].1.clone() };
+                    Line::Row {
+                        label: t(if cache { "look.cache_folder.label" } else { "look.home_folder.label" }).to_owned(),
+                        values: if fixed { vec![value.clone()] } else { choices.into_iter().map(|c| c.1).collect() },
+                        value,
+                        control: Control::Choice,
+                        dim: fixed,
+                        pending,
+                    }
+                }
+                item @ (Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::AutoDetect | Item::ZipLogs | Item::Close | Item::SaveQuit | Item::SaveNow) => {
+                    let key = tools_action(item).unwrap_or_default();
+                    Line::Row {
+                        label: t(&format!("{key}.label")).to_owned(),
+                        value: t(&format!("{key}.value")).to_owned(),
+                        values: vec![t(&format!("{key}.value")).to_owned()],
+                        control: Control::Choice,
+                        dim: false,
+                        pending: false,
+                    }
+                }
                 Item::KeyboardDriving => {
                     let on = mouse::keyboard_driving_wanted();
                     let pending = on != crate::vehicle::keyboard_driving();
@@ -741,6 +884,26 @@ fn view(s: &State) -> View {
             Vec::new(),
             Vec::new(),
         ),
+        Some(&Item::Folder(cache)) => {
+            let key = if cache { "look.cache_folder" } else { "look.home_folder" };
+            let choices = super::tools::folder_choices(cache);
+            let at = super::tools::folder_at(cache, &choices);
+            let mut notes = vec![t("look.console.next").to_owned()];
+            if super::tools::folder_fixed(cache) {
+                notes.push(darner_core::i18n::format("look.folder.fixed", &[&if cache { "DARNER_CACHE_DIR" } else { "DARNER_HOME" }]));
+            }
+            notes.push(format!("	{}", darner_core::i18n::format("look.folder.in_use", &[&super::tools::folder_in_use(cache)])));
+            (
+                t(&format!("{key}.label")).to_owned(),
+                t(&format!("{key}.about")).to_owned(),
+                choices.into_iter().enumerate().map(|(j, c)| (c.1, j == at)).collect(),
+                notes,
+            )
+        }
+        Some(&item @ (Item::ResetAll | Item::ExportSave | Item::ImportSave | Item::AutoDetect | Item::ZipLogs | Item::Close | Item::SaveQuit | Item::SaveNow)) => {
+            let key = tools_action(item).unwrap_or_default();
+            (t(&format!("{key}.label")).to_owned(), t(&format!("{key}.about")).to_owned(), Vec::new(), Vec::new())
+        }
         Some(Item::KeyboardDriving) => (
             t("controls.keyboard_driving.label").to_owned(),
             t("controls.about.keyboard_driving").to_owned(),
@@ -877,7 +1040,7 @@ fn view(s: &State) -> View {
         None if pending_any => Some(t("look.pending_restart").to_owned()),
         None => None,
     };
-    View {
+    let mut view = View {
         chinese,
         title: t("look.title").to_owned(),
         tabs: tabs.iter().map(|t_| upper(t(t_.name), chinese)).collect(),
@@ -907,7 +1070,27 @@ fn view(s: &State) -> View {
             yes: upper(t("look.reset.yes"), chinese),
             no: upper(t("look.reset.no"), chinese),
         },
+    };
+    // IMPORT SAVE's or AUTO-DETECT's list in place of the tab's rows (Darner's lists).
+    if let Some(list) = super::tools::list_view(s) {
+        view.lines = std::iter::once(Line::Heading(upper(&list.title, chinese)))
+            .chain(list.rows.into_iter().map(|(label, value)| Line::Row {
+                label,
+                values: vec![value.clone()],
+                value,
+                control: Control::Choice,
+                dim: false,
+                pending: false,
+            }))
+            .collect();
+        view.picked = list.picked + 1;
+        view.help_title = upper(&list.about_title, chinese);
+        view.help_text = list.about;
+        view.options = Vec::new();
+        view.notes = Vec::new();
+        view.choosing = None;
     }
+    view
 }
 
 fn opt_of<'a>(s: &'a State, key: &str) -> Option<&'a super::Opt> {
