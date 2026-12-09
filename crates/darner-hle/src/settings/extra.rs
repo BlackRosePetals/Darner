@@ -171,6 +171,33 @@ pub(super) const STARTS: &[Start] = &[
         first: Some("DARNER_DISPLAY_MODE"),
     },
     Start { key: "stretch", store: Store::Menu, values: OFF_ON, first: Some("DARNER_STRETCH") },
+    // Darner F1 rows whose code the base already has.
+    Start {
+        key: "dlss_preset",
+        store: Store::Menu,
+        values: &[("default", "look.dlss_preset.default"), ("k", "K"), ("j", "J"), ("m", "M"), ("l", "L")],
+        first: Some("DARNER_DLSS_PRESET"),
+    },
+    Start { key: "hdr", store: Store::Menu, values: OFF_ON, first: Some("DARNER_HDR") },
+    Start {
+        key: "skip_intro",
+        store: Store::Menu,
+        values: &[("0", "menu.choice.off"), ("1", "look.skip_intro.once"), ("all", "look.skip_intro.all")],
+        first: Some("DARNER_SKIP_BINK"),
+    },
+    Start {
+        key: "dark_title",
+        store: Store::Menu,
+        values: &[("auto", "menu.choice.auto"), ("1", "menu.choice.on"), ("0", "menu.choice.off")],
+        first: Some("DARNER_DARK_TITLE"),
+    },
+    Start { key: "map_drag_invert", store: Store::Menu, values: OFF_ON, first: Some("DARNER_MAP_DRAG_INVERT") },
+    Start {
+        key: "dualsense",
+        store: Store::Menu,
+        values: &[("auto", "menu.choice.auto"), ("1", "menu.choice.on"), ("0", "menu.choice.off")],
+        first: Some("DARNER_DUALSENSE"),
+    },
     Start {
         key: "stream_budget",
         store: Store::Menu,

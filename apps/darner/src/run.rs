@@ -878,7 +878,7 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
     let Ok(storage) = cfg.data_subdir(&format!("{:08X}/storage", title.id)) else { return (stream, card) };
     let settings = storage.with_file_name("settings.ini");
     let value = |key: &str| darner_hle::settings::menu_value(&settings, key);
-    let vars: [(&str, &'static str, fn(&str) -> Option<&'static str>); 18] = [
+    let vars: [(&str, &'static str, fn(&str) -> Option<&'static str>); 24] = [
         ("controls", "DARNER_CONTROLS", |v| match v {
             "mnk" => Some("mnk"),
             "pad" => Some("pad"),
@@ -934,6 +934,30 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
         }),
         ("advisor", "DARNER_NO_ADVISOR", |v| (v == "0").then_some("1")),
         ("stretch", "DARNER_STRETCH", |v| (v == "1").then_some("1")),
+        ("dlss_preset", "DARNER_DLSS_PRESET", |v| match v {
+            "k" => Some("K"),
+            "j" => Some("J"),
+            "m" => Some("M"),
+            "l" => Some("L"),
+            _ => None,
+        }),
+        ("hdr", "DARNER_HDR", |v| (v == "1").then_some("1")),
+        ("map_drag_invert", "DARNER_MAP_DRAG_INVERT", |v| (v == "1").then_some("1")),
+        ("skip_intro", "DARNER_SKIP_BINK", |v| match v {
+            "1" => Some("1"),
+            "all" => Some("all"),
+            _ => None,
+        }),
+        ("dark_title", "DARNER_DARK_TITLE", |v| match v {
+            "1" => Some("1"),
+            "0" => Some("0"),
+            _ => None,
+        }),
+        ("dualsense", "DARNER_DUALSENSE", |v| match v {
+            "1" => Some("1"),
+            "0" => Some("0"),
+            _ => None,
+        }),
         ("display_mode", "DARNER_DISPLAY_MODE", |v| (v == "borderless").then_some("borderless")),
         ("panel_corner", "DARNER_PANEL_CORNER", |v| match v {
             "top-right" => Some("top-right"),

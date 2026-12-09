@@ -74,29 +74,41 @@ struct Tab {
 /// The tested options' places: tab, then its sections and their keys. A
 /// key that is not an option is passed over; `*style` is the menu's style.
 const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
+    // Darner's F1 order: picture, screen effects, lighting, memory, frame
+    // generation, display and info, stats panel, controls, tools.
+    (
+        "look.tab.picture",
+        &[
+            ("look.section.output", &["*console", "resolution", "+stretch", "frame_rate", "reflex"]),
+            ("look.section.upscaler", &["upscaler", "scaling_mode", "upscaler_mode", "+dlss_preset", "upscaler_sharpening"]),
+            ("look.section.detail", &["taa", "texture_detail", "+graphics_preset"]),
+        ],
+    ),
+    ("look.tab.effects", &[("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"])]),
+    ("look.tab.lighting", &[("look.section.image", &["gamma", "exposure"])]),
+    (
+        "look.tab.memory",
+        &[("look.section.memory", &["+stream_budget", "+card_budget", "*heap", "nvapi_cvv"])],
+    ),
+    (
+        "look.tab.frames",
+        &[
+            ("look.section.generation", &["frame_generation", "frame_generator", "+fg_backend"]),
+            ("look.section.compat", &["+mfg_unlocker"]),
+        ],
+    ),
     (
         "look.tab.display",
         &[
-            ("look.section.output", &["*console", "+display_mode", "resolution", "frame_rate", "sync_interval"]),
-            ("look.section.image", &["gamma", "exposure"]),
+            ("look.section.output", &["+display_mode", "sync_interval", "+hdr"]),
             ("look.section.language", &["language"]),
-            ("look.section.output", &["+stretch"]),
-            ("look.section.menu", &["*style", "*see", "*text", "*export", "*import", "*restart"]),
-        ],
-    ),
-    (
-        "look.tab.controls",
-        &[
-            ("look.section.mouse", &["+sensitivity", "+invert_y", "+wheel_invert"]),
-            ("look.section.camera", &["first_person", "+vehicle_auto_center"]),
-            ("look.section.vehicle", &["*keyboard_driving"]),
-            ("look.section.pad", &["+controls", "+prompts", "+ds_triggers", "+ds_trigger_strength", "+ds_lightbar", "+ds_haptics", "+haptics_gain"]),
-        ],
-    ),
-    (
-        "look.tab.hud",
-        &[
+            ("look.section.start", &["+skip_intro", "+dark_title"]),
             ("look.section.indicators", &["+advisor"]),
+        ],
+    ),
+    (
+        "look.tab.stats",
+        &[
             (
                 "look.section.panels",
                 &["+panel_shown", "+perf_overlay", "+panel_corner", "+panel_scale", "+panel_opacity", "+panel_color"],
@@ -105,25 +117,18 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         ],
     ),
     (
-        "look.tab.memory",
-        &[("look.section.memory", &["+stream_budget", "+card_budget", "*heap", "nvapi_cvv"])],
-    ),
-    (
-        "look.tab.upscaling",
+        "look.tab.controls",
         &[
-            ("look.section.upscaler", &["upscaler", "scaling_mode", "upscaler_mode", "upscaler_sharpening"]),
-            ("look.section.detail", &["taa", "texture_detail", "+graphics_preset"]),
+            ("look.section.mouse", &["+sensitivity", "+invert_y", "+wheel_invert", "+map_drag_invert"]),
+            ("look.section.camera", &["first_person", "+vehicle_auto_center"]),
+            ("look.section.vehicle", &["*keyboard_driving"]),
+            (
+                "look.section.pad",
+                &["+controls", "+prompts", "+dualsense", "+ds_triggers", "+ds_trigger_strength", "+ds_lightbar", "+ds_haptics", "+haptics_gain"],
+            ),
         ],
     ),
-    (
-        "look.tab.frames",
-        &[
-            ("look.section.generation", &["frame_generation", "frame_generator", "+fg_backend"]),
-            ("look.section.compat", &["+mfg_unlocker"]),
-            ("look.section.latency", &["reflex"]),
-            ("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"]),
-        ],
-    ),
+    ("look.tab.tools", &[("look.section.menu", &["*style", "*see", "*text", "*export", "*import", "*restart"])]),
 ];
 
 /// The untested options' tabs, by their keys.

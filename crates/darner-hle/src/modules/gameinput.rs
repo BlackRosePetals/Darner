@@ -429,14 +429,16 @@ fn with_keys(pad: PadState, keys: &PadState) -> PadState {
     }
 }
 
-/// The performance panel's key, F9 (`darner_gpu::overlay::perf`): each
-/// press shows the next size or hides the panel.
-/// The title is not given the key.
+/// The performance panel's keys (`darner_gpu::overlay::perf`): F9 shows
+/// the next size or hides the panel; F3, Darner's stats key, shows the
+/// largest panel or hides it. The title is given neither key.
 fn perf_key(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     const F9: u8 = 0x78;
+    const F3: u8 = 0x72;
     // (The panel also reads the key itself now and then, for when the title does not poll.)
     darner_gpu::overlay::perf::key(keys.iter().any(|k| k.virtual_key == F9));
-    keys.retain(|k| k.virtual_key != F9);
+    darner_gpu::overlay::perf::stats_key(keys.iter().any(|k| k.virtual_key == F3));
+    keys.retain(|k| k.virtual_key != F9 && k.virtual_key != F3);
     keys
 }
 
@@ -471,10 +473,11 @@ fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
 /// a single poll.
 fn menu_poll_state(pads: &[Option<PadState>; PADS], keys: &[KeyState]) -> (u32, u32, Vec<u8>) {
     use crate::settings as menu;
-    // Virtual keys: F10, F7, the arrows, Enter, Escape, Tab, Page Up, Page Down,
+    // Virtual keys: F1 and F10 (the menu), F7, the arrows, Enter, Escape, Tab, Page Up, Page Down,
     // Q and E (the tabs of the new look), Space and F (back to the default:
     // the row, the tab).
-    const KEYS: [(u8, u32); 15] = [
+    const KEYS: [(u8, u32); 16] = [
+        (0x70, menu::TOGGLE),
         (0x79, menu::TOGGLE),
         (0x76, menu::FIRST_PERSON),
         (0x26, menu::UP),

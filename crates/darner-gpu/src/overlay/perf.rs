@@ -93,6 +93,19 @@ fn poll_key() {
     if ours {
         // SAFETY: as above.
         key(unsafe { GetAsyncKeyState(0x78) } as u16 & 0x8000 != 0);
+        // SAFETY: as above.
+        stats_key(unsafe { GetAsyncKeyState(0x72) } as u16 & 0x8000 != 0);
+    }
+}
+
+/// Whether F3 is held, as last seen.
+static STATS_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// F3, Darner's stats key, seen held or not: a press shows the full
+/// (medium) panel, or hides it when any size is shown.
+pub fn stats_key(held: bool) {
+    if STATS_HELD.swap(held, Ordering::AcqRel) != held && held {
+        set_size(if size() == Size::Off { Size::Medium } else { Size::Off });
     }
 }
 

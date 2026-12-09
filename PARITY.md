@@ -15,3 +15,42 @@ Each check is ticked only with a run that shows it: the build, the save, the car
 - [ ] Series S profile on an 8 GB card: reaches the world and plays for 30 minutes.
 - [ ] Mouse and keyboard, the controller and DualSense all work.
 - [ ] Release package: `darner.exe`, `shader-replace\`, `D3D12\`, `dlss\` and `fsr\`, with no local user or folder names in the exe.
+
+## F1 menu: Darner rows not in `base-next` yet
+
+The F1 menu now opens with F1 (F10 still works). Its tabs are in Darner's order:
+- Picture
+- Screen effects
+- Lighting
+- Memory
+- Frame generation
+- Display and info
+- Stats panel
+- Controls
+- Tools
+
+The base's own extra rows sit in the matching tab: DualSense trigger strength, light bar, haptics, haptics gain, settings export and import, and the base's title settings. F3 shows or hides the stats panel.
+
+Rows added from Darner because their code is in the base:
+- DLSS model
+- HDR
+- Skip intro videos
+- Dark title bar
+- Invert map drag
+- PlayStation pads
+
+The rows below drive code the base does not have yet. Each one comes with its feature's port (see CARRY.md) and is not shown until then, so the menu has no rows that do nothing.
+
+| Darner tab | Rows waiting for their feature |
+|---|---|
+| Picture | Resolution per console and picture size, aspect ratio, GPU choice, sharpener (NIS/CAS), texture LOD bias, ray tracing mode, RT build / hit triangles / compaction |
+| Screen effects | Vignette, aim and speed vignette, dark screen edges, screen overlay, lens flare, depth of field, weather |
+| Lighting | Light estimate, gray shadow lift, neutral probe light, reflection estimate, fog cap, water light, heap defrag and heat haze, distant RT shadows, repainted textures, foliage speck fix, mirror light |
+| Memory | Card reads game memory, soft views, texture no wait, skip big copy-backs, **ReBAR memory** (full ReBAR port), RAM trim, free idle pipelines, texture pass budget, keep audio in RAM |
+| Frame generation | FSR 4 INT8 model, frame gen paused in movies, force 3x on RTX 40 |
+| Display and info | What limits FPS (F2 advisor), FPS at the top, FPS and stats position, tearing, frame pacing, keep screen on, idle power saver, skip start screen, world speaker volume |
+| Stats panel | Darner's panel parts (FPS, console and build, resolution, GPU time, RAM and VRAM, CPU, PC specs, graphs, cost) and the per-phase SUBMIT bar |
+| Controls | Mouse capture, MNK switch, map key speed, English keyboard, direct mouse aim, other controllers (SDL), Stadia controller |
+| Tools | Precompile workers, Darner and shader cache folders, preload shaders, clear shader cache, reset, export and import game saves, auto-detect again, zip logs |
+| Advanced (for tests) | Early depth test, relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, card compares from, constants heap in place, thin lists, join parts, async submit, recording threads, narrow bake waits, rain fog fix, record set guard, step over game checks |
+| Presets | Darner's PRESETS row (sets the preset rows at once) |
