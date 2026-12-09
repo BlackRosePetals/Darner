@@ -407,6 +407,7 @@ pub(super) fn save_and_quit(s: &mut State) {
     println!("settings       menu: saved, closing the game");
     crate::modules::gameinput::shutdown();
     darner_gpu::pipeline::save_pipeline_cache();
+    darner_gpu::flush_frame_csv_on_exit();
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
     // SAFETY: ends this process, with nothing of ours left to save.
     unsafe { TerminateProcess(GetCurrentProcess(), 0) };

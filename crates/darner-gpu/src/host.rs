@@ -622,6 +622,8 @@ impl Spans {
 
 mod copy_stream;
 pub(crate) mod specs;
+/// The benchmark record's row of every presented frame (`DARNER_BENCH_CSV`, `crate::bench`).
+mod frame_log;
 
 /// The copies `copies` in the order they were taken, as the copy
 /// queue's runs: indices into `copies`, in order. The same bytes are the
@@ -1956,12 +1958,52 @@ pub(crate) fn log_removal_context() {
 /// detiling), then waiting for the GPU.
 static SUBMISSION_US: [std::sync::atomic::AtomicU64; 2] =
     [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
+/// What the frame lines took of [`SUBMISSION_US`] ([`take`]).
+static SUBMISSION_TAKEN: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
+/// Takes what a counter the periodic lines zero holds, and adds it to
+/// `taken`, so `taken + counter` ([`total`]) only grows over the run: the
+/// benchmark record (`crate::bench`) turns that total into the change since
+/// its last row. A counter that is also decremented (`PREPARING`) can wrap
+/// below zero for a moment; the wrapping sum still comes out right.
+pub(crate) fn take(counter: &std::sync::atomic::AtomicU64, taken: &std::sync::atomic::AtomicU64) -> u64 {
+    let value = counter.swap(0, Ordering::Relaxed);
+    taken.fetch_add(value, Ordering::Relaxed);
+    value
+}
+
+/// The run's total of a counter [`take`] zeroes: what was taken plus what it
+/// holds now (wrapping; see [`take`]).
+pub(crate) fn total(counter: &std::sync::atomic::AtomicU64, taken: &std::sync::atomic::AtomicU64) -> u64 {
+    taken.load(Ordering::Relaxed).wrapping_add(counter.load(Ordering::Relaxed))
+}
+
+/// From a submission's call into [`Host::submit`] (before its idle sweep) to
+/// where its preparing starts, in microseconds since the start, summed over
+/// submitting threads: the sweep, the submission lock's wait and the steps
+/// before the preparing. One add a submission, while the benchmark record is
+/// on.
+pub(crate) static SUBMIT_BEFORE_PREP_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Since when the card has had nothing of ours queued on either host queue
+/// ([`now_us`] plus one), while the clock's watchers have seen it so and no
+/// send has ended it; 0 otherwise. For the benchmark record: [`CARD_CLOCK_US`]
+/// books an idle stretch only when it ends.
+pub(crate) static IDLE_SINCE_US: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The card's memory at the last [`Host::video_memory`] while the benchmark
+/// record is on: budget, use, the PC's shared memory's use and budget, in
+/// bytes; and when it was read ([`now_ms`] plus one; 0 never).
+pub(crate) static VIDEO_MEMORY: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+pub(crate) static VIDEO_MEMORY_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// After submissions: shader-written ranges compared and copied back into
 /// title memory (microseconds, bytes that differed), since the last
 /// frame-rate line.
 static COPY_BACK: [std::sync::atomic::AtomicU64; 2] =
     [std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0)];
+/// What the frame lines took of [`COPY_BACK`] ([`take`]).
+static COPY_BACK_TAKEN: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// The card's clock, for the frame line of every run, in microseconds since
 /// the last one: how long the card had nothing of ours queued on either
@@ -1978,6 +2020,8 @@ static COPY_BACK: [std::sync::atomic::AtomicU64; 2] =
 /// card reached it with nothing newer sent; the next send to that queue
 /// ends that queue's idle stretch.
 static CARD_CLOCK_US: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
+/// What the frame lines took of [`CARD_CLOCK_US`] ([`take`]).
+static CARD_CLOCK_TAKEN: [std::sync::atomic::AtomicU64; 6] = [const { std::sync::atomic::AtomicU64::new(0) }; 6];
 
 /// [`CARD_CLOCK_US`]'s first and third (the card with nothing of ours
 /// queued; the submitting thread waiting for the card), in microseconds
@@ -2156,6 +2200,9 @@ fn card_clock_watch(clock: &'static CardClock, queue: usize) {
             clock_both(&mut state);
             if state.idle[other].is_some() {
                 state.none = Some((now, worked()));
+                if crate::bench::on() {
+                    IDLE_SINCE_US.store(now_us() + 1, Ordering::Relaxed);
+                }
             }
         }
     }
@@ -2252,7 +2299,7 @@ static CARD_CLOCK_WATCHED: [std::sync::atomic::AtomicBool; 2] =
 /// ([`CARD_CLOCK_WATCHED`]).
 fn card_clock_line(frames: f64, ms: f64) -> Option<f64> {
     let [idle, behind, stood, both, graphics, compute] =
-        CARD_CLOCK_US.each_ref().map(|c| c.swap(0, Ordering::Relaxed) as f64 / 1000.0 / frames);
+        std::array::from_fn(|i| take(&CARD_CLOCK_US[i], &CARD_CLOCK_TAKEN[i]) as f64 / 1000.0 / frames);
     if !CARD_CLOCK_WATCHED.iter().all(|w| w.load(Ordering::Relaxed)) {
         return None;
     }
@@ -2297,6 +2344,8 @@ pub(crate) static PREPARING: [std::sync::atomic::AtomicU64; 2] = [
     std::sync::atomic::AtomicU64::new(0),
     std::sync::atomic::AtomicU64::new(0),
 ];
+/// What the frame lines took of [`PREPARING`] ([`take`]).
+static PREPARING_TAKEN: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
 
 /// Host buffers made since the start, as (count, bytes): in the upload heap
 /// (staging, list scratch), shared with the processor (host copies of title
@@ -6039,6 +6088,8 @@ const WHY_FENCE: usize = 10;
 /// Then: the settles for title memory read, by what read it (a buffer
 /// copy, a fill of upload memory, another host copy).
 static LATE_STATS: [std::sync::atomic::AtomicU64; 18] = [const { std::sync::atomic::AtomicU64::new(0) }; 18];
+/// What the frame lines took of [`LATE_STATS`] ([`take`]).
+static LATE_STATS_TAKEN: [std::sync::atomic::AtomicU64; 18] = [const { std::sync::atomic::AtomicU64::new(0) }; 18];
 
 /// Since the last frame-rate line: the microseconds settles waited for the
 /// card, by why they settled (the `WHY_` places).
@@ -7456,7 +7507,7 @@ fn late_line(frames: f64) {
     if !late() {
         return;
     }
-    let s: Vec<f64> = LATE_STATS.iter().map(|s| s.swap(0, Ordering::Relaxed) as f64 / frames).collect();
+    let s: Vec<f64> = LATE_STATS.iter().zip(&LATE_STATS_TAKEN).map(|(s, t)| take(s, t) as f64 / frames).collect();
     tracing::debug!(
         "submissions sent ahead per frame: {:.1} in {:.1} settles, {:.1} ms waiting for the card in them; \
          settled for: a synchronous submission or present {:.1}, a wait for a memory value {:.1}, \
@@ -9034,6 +9085,9 @@ impl Host {
         let _ = unsafe { self.queues[queue].Signal(&clock.fences[queue], state.sent[queue]) };
         if state.idle[queue].take().is_some() {
             if let Some((since, worked_then)) = state.none.take() {
+                if crate::bench::on() {
+                    IDLE_SINCE_US.store(0, Ordering::Relaxed);
+                }
                 let idle = since.elapsed().as_micros() as u64;
                 CARD_CLOCK_US[0].fetch_add(idle, Ordering::Relaxed);
                 CARD_CLOCK_TOTAL[0].fetch_add(idle, Ordering::Relaxed);
@@ -11002,6 +11056,8 @@ impl Host {
         // The profiler's zones of the stages from here to the return.
         let _zones = crate::submitzones::submission();
         crate::submitzones::to(crate::submitzones::Place::Sweep);
+        // The benchmark record's time before the preparing ([`SUBMIT_BEFORE_PREP_US`]).
+        let bench_called = crate::bench::on().then(std::time::Instant::now);
         self.sweep(late);
         crate::submitzones::to(crate::submitzones::Place::Lock);
         let active = enter_submit_guard();
@@ -11085,6 +11141,10 @@ impl Host {
         // The ranges shaders write are counted for it (with the relay).
         crate::shadow::preparing(this_submission);
         let started = std::time::Instant::now();
+        if let Some(called) = bench_called {
+            let before = started.saturating_duration_since(called).as_micros() as u64;
+            SUBMIT_BEFORE_PREP_US.fetch_add(before, Ordering::Relaxed);
+        }
         #[cfg(feature = "diagnostics")]
         let (lock, before) = ((locked - called).as_micros() as u64, (started - locked).as_micros() as u64);
         #[cfg(feature = "diagnostics")]
@@ -14830,6 +14890,8 @@ impl Headline {
 /// The frame rate, shown in the window's caption every second and logged
 /// every few seconds.
 struct Meter {
+    /// The benchmark record's half (`DARNER_BENCH_CSV`), when it is on.
+    frame_log: Option<frame_log::FrameLog>,
     since: std::time::Instant,
     frames: u32,
     /// The frames presented since the last logged line: what the counters
@@ -14850,10 +14912,21 @@ struct Meter {
     plots: Plots,
 }
 
+impl Drop for Meter {
+    /// The rows so far reach the file (the presenter is dropped), without
+    /// waiting: the record's writer flushes within its next sleep.
+    fn drop(&mut self) {
+        if let Some(log) = &self.frame_log {
+            log.flush();
+        }
+    }
+}
+
 impl Meter {
     fn new() -> Self {
         let now = std::time::Instant::now();
         Meter {
+            frame_log: frame_log::FrameLog::open(now),
             since: now,
             frames: 0,
             line_frames: 0,
@@ -14900,6 +14973,17 @@ impl Meter {
         self.intervals = times;
     }
 
+    /// The benchmark record's row of the frame just presented (nothing
+    /// while `DARNER_BENCH_CSV` is unset). Before [`Meter::frame`], whose
+    /// swaps the row's totals do not need ([`take`]) but which would
+    /// otherwise run first. `host` refreshes the card's memory readings when
+    /// they are older than [`frame_log::VRAM_REFRESH_MS`].
+    fn bench_row(&mut self, host: &Host, presented: frame_log::Presented) {
+        if let Some(log) = &mut self.frame_log {
+            log.row(host, std::time::Instant::now(), presented);
+        }
+    }
+
     /// Counts a presented frame.
     fn frame(&mut self, hwnd: HWND) {
         self.frame_at(hwnd, std::time::Instant::now());
@@ -14936,14 +15020,14 @@ impl Meter {
         (self.since, self.frames, self.drawn) = (now, 0, drawn);
         // Of a frame, ms preparing submissions and ms waiting for the GPU.
         let [cpu, gpu] = [0, 1].map(|i| {
-            SUBMISSION_US[i].swap(0, Ordering::Relaxed) as f64 / 1000.0 / frames
+            take(&SUBMISSION_US[i], &SUBMISSION_TAKEN[i]) as f64 / 1000.0 / frames
         });
         let [copy_ms, copy_mb] = [0, 1].map(|i| {
             let scale = if i % 2 == 0 { 1e3 } else { 1e6 };
-            PREPARING[i].swap(0, Ordering::Relaxed) as f64 / scale / frames
+            take(&PREPARING[i], &PREPARING_TAKEN[i]) as f64 / scale / frames
         });
         let [back_ms, back_mb] = [0, 1].map(|i| {
-            COPY_BACK[i].swap(0, Ordering::Relaxed) as f64 / [1e3, 1e6][i] / frames
+            take(&COPY_BACK[i], &COPY_BACK_TAKEN[i]) as f64 / [1e3, 1e6][i] / frames
         });
         let dropped = crate::draw::take_dropped() as f64 / frames;
         self.plots.taken(&TAKEN_EACH_SECOND);
@@ -17350,6 +17434,10 @@ impl Host {
         // Frame generation shows the frame itself, behind the frames it
         // generates before it, unless the frame is read back at once.
         let read_now = crate::capture::wanted(frame) || crate::capture::listed(frame);
+        // A screenshot the remote block asked for (`crate::screenshot`) is
+        // read back at once too.
+        let shot = crate::screenshot::take();
+        let read_now = read_now || shot.is_some();
         // Held off for a movie (`DARNER_MOVIE_GATE`) or by the idle power saver
         // (`DARNER_PAUSE_IDLE_SECS`): this frame is shown as it is.
         let fg_held = crate::moviegate::take() | crate::pauseidle::active();
@@ -17357,9 +17445,15 @@ impl Host {
         // Streamline's frame generation (`crate::slfg`): the swap chain is
         // its own and generates at our present; darner's own stays out.
         let streamline = crate::slfg::live();
+        // (The benchmark record times the host's Present call.)
+        let call_began = crate::bench::get().map(|_| std::time::Instant::now());
         if !streamline
             && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, [own.0, own.1], [width, height], format, read_now || fg_held)
         {
+            // Frame generation presented it (its own Present results do not
+            // come back here): status 0.
+            let call_us = call_began.map(|at| at.elapsed().as_micros() as u64);
+            p.meter.bench_row(self, frame_log::Presented { present: frame, first: 0, retry: None, call_us });
             p.meter.frame(p.hwnd);
             return Some(false);
         }
@@ -17433,6 +17527,22 @@ impl Host {
                     }
                 })
                 .flatten();
+            // The screenshot: the picture drawn into the back buffer, or the
+            // texture copied into it whole.
+            let shot = shot.and_then(|path| {
+                let read = if drawn {
+                    if state != D3D12_RESOURCE_STATE_COPY_SOURCE {
+                        to(&mut state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                    }
+                    crate::screenshot::read_back(&self.device, list, &back, 0)
+                } else {
+                    crate::screenshot::read_back(&self.device, list, texture, 0)
+                };
+                if read.is_none() {
+                    tracing::warn!("screenshot not taken: no read-back buffer");
+                }
+                read.map(|(buffer, footprint)| (path, buffer, footprint))
+            });
             let overlay_shown = crate::overlay::shown();
             let (to_overlay, to_present) = present_back_end_transitions(state, overlay_shown);
             if let Some((before, after)) = to_overlay {
@@ -17475,6 +17585,10 @@ impl Host {
             if let Some((buffer, footprint)) = capture {
                 crate::capture::save_read_back(frame, &buffer, &footprint);
             }
+            // The list was run and waited for (`read_now`): the rows are there.
+            if let Some((path, buffer, footprint)) = shot {
+                crate::screenshot::save(path, &buffer, &footprint);
+            }
             {
                 let _zone = darner_tracy::zone!("swap chain Present");
                 let called = std::time::Instant::now();
@@ -17483,7 +17597,12 @@ impl Host {
                 }
                 // `DARNER_PACE`: right after the refresh the frame is due at, with no tearing.
                 let paced = !streamline && crate::refreshpace::on() && crate::refreshpace::wait(&p.swap_chain, crate::refreshpace::scene(crate::draw::drawn()));
-                presented(p.swap_chain.Present(0, if paced { DXGI_PRESENT(0) } else { present_flags() }));
+                // The record's call time: the swap chain's `Present` and what
+                // follows it here (Streamline's after-present hook), not the
+                // pacing wait before it.
+                let call_began = call_began.map(|_| std::time::Instant::now());
+                let result = p.swap_chain.Present(0, if paced { DXGI_PRESENT(0) } else { present_flags() });
+                presented(result);
                 if paced {
                     crate::refreshpace::presented();
                 }
@@ -17493,6 +17612,8 @@ impl Host {
                 if flown != 0 {
                     present_ahead(flown, air, called.elapsed());
                 }
+                let call_us = call_began.map(|at| at.elapsed().as_micros() as u64);
+                p.meter.bench_row(self, frame_log::Presented { present: frame, first: result.0, retry: None, call_us });
             }
             p.meter.frame(p.hwnd);
             #[cfg(feature = "diagnostics")]
@@ -17851,6 +17972,13 @@ impl Host {
                 last[2] >> 20
             );
             self.log_video_memory("right after that change");
+        }
+        if crate::bench::on() {
+            let seen = [own.Budget, own.CurrentUsage, shared.CurrentUsage, shared.Budget];
+            for (cell, v) in VIDEO_MEMORY.iter().zip(seen) {
+                cell.store(v, Ordering::Relaxed);
+            }
+            VIDEO_MEMORY_AT.store(now_ms() + 1, Ordering::Release);
         }
         Some([own.Budget, own.CurrentUsage, shared.Budget, shared.CurrentUsage])
     }

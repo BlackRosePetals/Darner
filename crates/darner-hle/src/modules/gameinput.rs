@@ -235,6 +235,41 @@ const FALLBACK_BUTTONS: [(u8, u32); 14] = [
     (b'H', RIGHT_STICK),
 ];
 
+/// The pads an outside tool sets through the remote block
+/// (`DARNER_REMOTE`, `darner_gpu::remote`), over what the host gave. Runs
+/// in [`Hub::poll`], on the layer's poll thread, and once on the thread that
+/// starts the hub (that first call may open the block): a record reaches the
+/// title within one poll, not at a fixed point of its frame. Nothing without
+/// the switch (or in a build without the `bench-remote` feature). True while
+/// any slot is scripted.
+fn remote_pads(pads: &mut [Option<PadState>; PADS]) -> bool {
+    use darner_gpu::remote::{self, Slot};
+    const _: () = assert!(remote::PADS == PADS);
+    let Some(slots) = remote::poll_pads() else {
+        return false;
+    };
+    let mut scripted = false;
+    for (pad, slot) in pads.iter_mut().zip(slots) {
+        match slot {
+            Slot::Real => {}
+            Slot::Empty => *pad = None,
+            Slot::Scripted(r) => {
+                scripted = true;
+                *pad = Some(PadState {
+                    buttons: r.buttons,
+                    left_trigger: r.left_trigger,
+                    right_trigger: r.right_trigger,
+                    left_x: r.left_x,
+                    left_y: r.left_y,
+                    right_x: r.right_x,
+                    right_y: r.right_y,
+                })
+            }
+        }
+    }
+    scripted
+}
+
 /// A gamepad reading: triggers 0 to 1, sticks -1 to 1 (up positive).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -996,6 +1031,8 @@ impl Hub {
             let mut source = lock(&self.source);
             let wait = asked.elapsed();
             let mut pads: [_; PADS] = std::array::from_fn(|slot| source.pad(slot));
+            // An outside tool's pads (`DARNER_REMOTE`), on this poll thread.
+            remote_pads(&mut pads);
             // `DARNER_TRAINER=1`: publish host pad buttons to Z-ROX's shared page and hold menu buttons while open.
             let all_buttons = pads.iter().flatten().fold(0u32, |b, p| b | p.buttons);
             let held_by_trainer = menu_share::exchange(all_buttons);

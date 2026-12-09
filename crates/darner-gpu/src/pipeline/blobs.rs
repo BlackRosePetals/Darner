@@ -357,6 +357,11 @@ pub(crate) fn prepare_host() {
 /// Host pipelines made, and created from their blobs, since the start.
 pub(crate) static MADE: AtomicU64 = AtomicU64::new(0);
 pub(crate) static LOADED: AtomicU64 = AtomicU64::new(0);
+/// Their microseconds since the start, from the blob lookup to the pipeline
+/// made or loaded (a refused blob's try counted with the make): for the
+/// benchmark record (`crate::bench`).
+pub(crate) static MAKE_US: AtomicU64 = AtomicU64::new(0);
+pub(crate) static LOAD_US: AtomicU64 = AtomicU64::new(0);
 
 /// The pipeline creations running now: thread, what (load, make), the
 /// pipeline, and since when (`crate::host::now_us`).
@@ -714,6 +719,7 @@ fn pipeline_in<T>(
                     note_in_play(true, driver);
                     COUNTS.blob_bytes[kind].fetch_add(blob.len() as u64, Relaxed);
                     LOADED.fetch_add(1, Relaxed);
+                    LOAD_US.fetch_add(began.elapsed().as_micros() as u64, Relaxed);
                     crate::host::trail(|| {
                         format!(
                             "pipeline blobs: created {} from its blob in {:.1} ms",
@@ -760,6 +766,7 @@ fn pipeline_in<T>(
     COUNTS.without[kind].add(driver);
     note_in_play(false, driver);
     MADE.fetch_add(1, Relaxed);
+    MAKE_US.fetch_add(began.elapsed().as_micros() as u64, Relaxed);
     crate::host::trail(|| {
         format!(
             "pipeline blobs: made {} in {:.1} ms ({found})",

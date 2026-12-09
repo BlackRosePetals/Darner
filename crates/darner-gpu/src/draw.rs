@@ -1621,7 +1621,16 @@ pub(crate) fn take_frame() -> Vec<String> {
 /// Draws, mesh dispatches and dispatches recorded but not run on the host
 /// (no host pipeline) since the last call.
 pub(crate) fn take_dropped() -> u64 {
-    DROPPED.swap(0, Ordering::Relaxed)
+    crate::host::take(&DROPPED, &DROPPED_TAKEN)
+}
+
+/// What [`take_dropped`] took so far.
+static DROPPED_TAKEN: AtomicU64 = AtomicU64::new(0);
+
+/// Draws, mesh dispatches and dispatches recorded and not run since the
+/// start: a monotonic total, for the benchmark record (`crate::bench`).
+pub(crate) fn dropped_all() -> u64 {
+    crate::host::total(&DROPPED, &DROPPED_TAKEN)
 }
 
 /// Draws and dispatches dropped since the last [`take_dropped`].
