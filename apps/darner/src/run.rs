@@ -36,10 +36,12 @@ pub fn run(
     let settings = title_settings(&cfg, &title);
     let keep = darner_hle::settings::layer_value(&settings, "keep_graphics_pipelines");
     let keep_env = std::env::var_os("DARNER_KEEP_GRAPHICS_PIPELINES");
-    darner_hle::modules::d3d12x::configure_graphics_pipeline_residency(keep_graphics_pipelines(
-        keep_env.as_deref(),
-        keep.as_deref(),
-    ));
+    // (Darner's F1 > Memory > Free idle pipelines is this release: its
+    // `DARNER_PIPELINE_RELEASE=0` keeps them, `pipelines_released`.)
+    let release = std::env::var("DARNER_PIPELINE_RELEASE").ok();
+    darner_hle::modules::d3d12x::configure_graphics_pipeline_residency(
+        keep_graphics_pipelines(keep_env.as_deref(), keep.as_deref()) || !pipelines_released(release.as_deref()),
+    );
     let images = cfg.cache_subdir("images")?;
     darner_hle::modules::d3d12x::use_shader_cache(cfg.cache_subdir("shaders")?, pipelines_dir(&cfg, &settings)?);
     // Our replacement shaders, before the title starts.
@@ -86,10 +88,16 @@ pub fn run(
     darner_hle::modules::files::mount_at('T', &temp);
     darner_hle::runtime::set_title(darner_hle::runtime::Title { storage, ..title });
     // The command line's console, else the one chosen in the settings menu
-    // (kept beside the settings file), else Series X.
+    // (kept beside the settings file), else Darner's choice by the card: a
+    // Series S on a card of 8 GB or less, else a Series X
+    // (`darner_gpu::smallcard`).
     let chosen = darner_hle::settings::chosen_console(&darner_hle::runtime::title().settings_file());
     darner_hle::settings::console_from_command_line(console.is_some());
-    let console = console.unwrap_or(if chosen == Some(true) { Console::SeriesS } else { Console::SeriesX });
+    let console = console.unwrap_or_else(|| match chosen {
+        Some(true) => Console::SeriesS,
+        Some(false) => Console::SeriesX,
+        None => console_by_card(),
+    });
     darner_hle::console::set(match console {
         Console::SeriesX => darner_hle::console::Console::SeriesX,
         Console::SeriesS => darner_hle::console::Console::SeriesS,
@@ -371,6 +379,23 @@ fn keep_graphics_pipelines(env: Option<&std::ffi::OsStr>, setting: Option<&str>)
             false
         }
     }
+}
+
+/// Darner's `DARNER_PIPELINE_RELEASE` (F1 > Memory > Free idle pipelines): on
+/// unless `0`. Off keeps every graphics pipeline made ahead, as
+/// `DARNER_KEEP_GRAPHICS_PIPELINES=1` does: the same release, the base's.
+fn pipelines_released(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
+
+#[cfg(test)]
+#[test]
+fn darners_pipeline_release_is_on_unless_0() {
+    assert!(pipelines_released(None));
+    assert!(pipelines_released(Some("1")));
+    assert!(pipelines_released(Some("")));
+    assert!(!pipelines_released(Some("0")));
+    assert!(!pipelines_released(Some(" 0 ")));
 }
 
 #[cfg(test)]
@@ -1056,8 +1081,107 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
         darner_hle::settings::set_by_menu("DARNER_GPU_UPLOAD");
         println!("settings       menu: DARNER_GPU_UPLOAD=0 (ReBAR off; on in F1 > Memory)");
     }
+    // F1 > Memory's rows Darner had (`memory_choice`), where the environment sets none.
+    for (key, var) in MEMORY_ROWS {
+        if std::env::var_os(var).is_some() {
+            continue;
+        }
+        if let Some(to) = value(key).as_deref().and_then(|v| memory_choice(key, v)) {
+            // SAFETY: at the start, before any thread of ours reads the environment.
+            unsafe { std::env::set_var(var, to) };
+            darner_hle::settings::set_by_menu(var);
+            println!("settings       menu: {var}={to}");
+        }
+    }
+    // Darner's `DARNER_TEXTURE_QUALITY` sets F1 > Memory > Texture quality,
+    // which is the base's texture detail (`DARNER_TEXTURE_DETAIL`, levels down).
+    if std::env::var_os("DARNER_TEXTURE_DETAIL").is_none()
+        && let Some(levels) = texture_quality_levels(std::env::var("DARNER_TEXTURE_QUALITY").ok().as_deref())
+    {
+        // SAFETY: at the start, before any thread of ours reads the environment.
+        unsafe { std::env::set_var("DARNER_TEXTURE_DETAIL", levels) };
+        println!("settings       DARNER_TEXTURE_QUALITY: DARNER_TEXTURE_DETAIL={levels}");
+    }
     let budget = |key: &str| value(key).and_then(|v| crate::parse_budget_mb(&v).ok());
-    (stream.or_else(|| budget("stream_budget")), card.or_else(|| budget("card_budget")))
+    // The card's budget: the command line's, else Darner's `DARNER_VRAM_BUDGET_MB`
+    // (at least 2048), else F1 > Memory > VRAM limit.
+    let vram = darner_gpu::smallcard::vram_budget_mb(std::env::var("DARNER_VRAM_BUDGET_MB").ok().as_deref());
+    (stream.or_else(|| budget("stream_budget")), card.or(vram).or_else(|| budget("card_budget")))
+}
+
+/// Darner's `DARNER_TEXTURE_QUALITY` as the base's texture detail, levels
+/// down: `full` 0, `high`, `medium` and `half` 1, `low` 2 (Darner cut by
+/// texture size; the base drops every streamed texture alike).
+fn texture_quality_levels(value: Option<&str>) -> Option<&'static str> {
+    match value?.trim().to_ascii_lowercase().as_str() {
+        "full" => Some("0"),
+        "high" | "medium" | "half" => Some("1"),
+        "low" => Some("2"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn darners_texture_quality_maps_to_levels_down() {
+    assert_eq!(texture_quality_levels(None), None);
+    assert_eq!(texture_quality_levels(Some("")), None);
+    assert_eq!(texture_quality_levels(Some("Full")), Some("0"));
+    assert_eq!(texture_quality_levels(Some("high")), Some("1"));
+    assert_eq!(texture_quality_levels(Some("half")), Some("1"));
+    assert_eq!(texture_quality_levels(Some(" low ")), Some("2"));
+}
+
+/// F1 > Memory's start rows from Darner and the variable each sets
+/// (`darner_hle::settings` `extra::STARTS`).
+const MEMORY_ROWS: [(&str, &str); 5] = [
+    ("wc_no_back", "DARNER_WC_NO_BACK"),
+    ("texture_no_wait", "DARNER_TEXTURE_NO_WAIT"),
+    ("ram_trim", "DARNER_RAM_TRIM"),
+    ("pipeline_release", "DARNER_PIPELINE_RELEASE"),
+    ("audio_heap_lock", "DARNER_AUDIO_HEAP_LOCK"),
+];
+
+/// The variable's value for F1 > Memory's row `key` kept as `kept`; `None`
+/// for the default (nothing set: the layer's default is Darner's).
+fn memory_choice(key: &str, kept: &str) -> Option<&'static str> {
+    match (key, kept.trim()) {
+        ("wc_no_back" | "texture_no_wait" | "pipeline_release", "0") => Some("0"),
+        ("ram_trim", "soft") => Some("soft"),
+        ("ram_trim", "whole") => Some("whole"),
+        ("ram_trim", "off") => Some("off"),
+        ("audio_heap_lock", "1") => Some("1"),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn memory_rows_set_only_what_differs_from_darners_defaults() {
+    assert_eq!(memory_choice("wc_no_back", "0"), Some("0"));
+    assert_eq!(memory_choice("wc_no_back", "1"), None);
+    assert_eq!(memory_choice("texture_no_wait", "0"), Some("0"));
+    assert_eq!(memory_choice("pipeline_release", " 0 "), Some("0"));
+    assert_eq!(memory_choice("ram_trim", "driver-cache"), None);
+    assert_eq!(memory_choice("ram_trim", "soft"), Some("soft"));
+    assert_eq!(memory_choice("ram_trim", "whole"), Some("whole"));
+    assert_eq!(memory_choice("ram_trim", "off"), Some("off"));
+    assert_eq!(memory_choice("audio_heap_lock", "1"), Some("1"));
+    assert_eq!(memory_choice("audio_heap_lock", "0"), None);
+    assert_eq!(memory_choice("unknown", "1"), None);
+}
+
+/// A start that names no console: Darner's Series S profile on a card of 8 GB
+/// or less, else a Series X (`darner_gpu::smallcard`).
+fn console_by_card() -> Console {
+    let (series_s, mb) = darner_gpu::smallcard::console_for_card();
+    match mb {
+        Some(mb) if series_s => {
+            println!("console        Series S: the card has {mb} MB, 8 GB or less (F1 > Picture > Console chooses another)");
+            Console::SeriesS
+        }
+        _ => Console::SeriesX,
+    }
 }
 /// `DARNER_TITLE_WATCHDOG=0`: the title's watchdog is told to quit. It ends
 /// the process when its heartbeat has not changed for 30 one-second ticks,

@@ -2474,6 +2474,14 @@ impl Shadow {
             crate::regions::unbacked(address as usize, len as usize);
             return;
         }
+        // Darner's skip of big copy-backs (`crate::wcnoback`): a big buffer
+        // of the write-combined heap in the card's memory keeps what shaders
+        // write there; nothing is declared to bring back.
+        if crate::wcnoback::leaves(self.card.is_some() && !self.window, self.start, self.len) {
+            list.hold_copy(self);
+            crate::wcnoback::left(len);
+            return;
+        }
         list.defer_gpu_write(self, address as usize, len as usize);
     }
 
@@ -4955,14 +4963,7 @@ fn wc_bar_mode() -> Option<&'static str> {
 /// it (on, `DARNER_WC_NO_BACK_MIN_KB=1024`); `DARNER_WC_NO_BACK=0` gives
 /// none, `DARNER_WC_NO_BACK_MIN_BYTES` or `_MIN_KB` another size.
 fn wc_bar_cutoff() -> Option<u64> {
-    static CUTOFF: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-    *CUTOFF.get_or_init(|| {
-        let var = |k: &str| std::env::var(k).ok().and_then(|v| v.trim().parse::<u64>().ok());
-        if std::env::var("DARNER_WC_NO_BACK").is_ok_and(|v| v.trim() == "0") {
-            return None;
-        }
-        Some(var("DARNER_WC_NO_BACK_MIN_BYTES").unwrap_or_else(|| var("DARNER_WC_NO_BACK_MIN_KB").unwrap_or(1024) * 1024))
-    })
+    crate::wcnoback::cutoff()
 }
 
 fn wc_bar(len: u64, allow_uav: bool) -> bool {

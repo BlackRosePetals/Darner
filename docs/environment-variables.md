@@ -97,6 +97,22 @@ The bundled `series-s.cmd` / `series-x.cmd` launchers clear inherited `DARNER_*`
 | `DARNER_PERF_OVERLAY` | `mini` or `small` (small panel); `1`, `medium` or any other value (medium panel); `0`, `off` or blank (no panel) | off | Shows the performance panel (frame rate/time and the layer's counters) from the start; `F9` toggles it in game. Case and surrounding spaces are ignored. Set, it fixes the `F10` menu's start panel row. |
 | `DARNER_STRETCH` | `0`, `1` | `0` (off) | `1` stretches the picture to the window instead of keeping its aspect with black letter/pillar-box bars on non-16:9 windows. |
 
+### Memory (F1 > Memory, from Darner)
+| Variable | Values | Default | Description |
+|---|---|---|---|
+| `DARNER_VRAM_BUDGET_MB` | `<MB>` (at least 2048) | unset (the system's budget) | Darner's video memory limit: the card budget the layer plans with, as `--card-budget` (which goes first); F1 > Memory > Video memory limit keeps one. |
+| `DARNER_SMALL_CARD_HEADROOM_MB` | `0` to `2048` | `512` | With no limit given, a card whose system budget is under 7,680 MB (an 8 GB card or smaller) is planned this much under it: DLSS, the driver and the swap chain take memory no planner counts. `0` turns it off. |
+| (none) | | | A start that names no console (`--console`, F1 > Picture > Console) runs as a Series S on a card of 8 GB or less of its own memory, and as a Series X on a larger one. |
+| `DARNER_WC_NO_BACK` | `0`, `1` | on | What shaders write into a big buffer of the title's write-combined heap whose copy is in the card's memory stays on the card, not copied back. `0` copies it back. F1 > Memory > Skip big copy-backs. |
+| `DARNER_WC_NO_BACK_MIN_KB`, `DARNER_WC_NO_BACK_MIN_BYTES` | `<KiB>`, `<bytes>` | `1024` KiB | The smallest buffer `DARNER_WC_NO_BACK` leaves (bytes go first); also `DARNER_WC_BAR`'s cutoff. |
+| `DARNER_TEXTURE_NO_WAIT` | `0`, `1` | on | A read of title memory the runtime is remapping goes through the kernel at once. `0`: it waits for the remap (at most 0.1 s), then reads in place. F1 > Memory > Texture no wait. |
+| `DARNER_RAM_TRIM` | `driver-cache`, `soft`, `whole`, `off` | `driver-cache` | Hands RAM the process does not touch back to Windows when free RAM is under a tenth of the PC's (3-8 GiB) or the working set over two fifths (6-20 GiB), never while pipelines are made. `driver-cache`: the display driver's shader cache files only; `soft`: other read-only mapped files too; `whole`: the whole working set at once. Frees RAM, not commit. F1 > Memory > RAM trim. |
+| `DARNER_RAM_TRIM_FREE_MB`, `DARNER_RAM_TRIM_SET_MB`, `DARNER_RAM_TRIM_SLICE_MB` | `<MB>` | by the PC; slice `4` | `DARNER_RAM_TRIM`'s two lines, and what `soft` takes out a frame (1-64). |
+| `DARNER_PIPELINE_RELEASE` | `0`, `1` | on | Graphics pipelines made ahead are let go until a draw asks for them. `0` keeps them, as `DARNER_KEEP_GRAPHICS_PIPELINES=1`. F1 > Memory > Free idle pipelines. |
+| `DARNER_AUDIO_HEAP_LOCK` | `0`, `1` | off | Darner's name for `DARNER_AUDIO_LOCK` (either turns it on). F1 > Memory > Keep audio in RAM. |
+| `DARNER_TEXTURE_QUALITY` | `full`, `high`, `medium`, `half`, `low` | `full` | Darner's texture quality, as the base's texture detail (`DARNER_TEXTURE_DETAIL`, which goes first): `full` 0 levels down, `high`/`medium`/`half` 1, `low` 2. F1 > Memory > Texture quality. |
+| `DARNER_INPLACE_VIEW`, `DARNER_SOFT_VIEWS`, `DARNER_TEXSPK_PASS_MS` | | | Darner's; not read in this build (their F1 rows are shown dimmed, PARITY.md says why). |
+
 ### Audio
 | Variable | Values | Default | Description |
 |---|---|---|---|

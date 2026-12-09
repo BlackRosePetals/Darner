@@ -227,6 +227,37 @@ pub(super) const STARTS: &[Start] = &[
         values: &[("", "menu.value.default"), ("4096", "4096 MB"), ("6144", "6144 MB"), ("8192", "8192 MB"), ("10240", "10240 MB"), ("12288", "12288 MB")],
         first: Some("--card-budget"),
     },
+    // Darner's F1 > Memory rows (CARRY.md row 2 and the Memory tab). Each
+    // keeps Darner's variable and default; `apps/darner` `run::menu_choices`
+    // hands a kept value on. Rows in [`NOT_IN_BUILD`] are shown dimmed.
+    Start { key: "wc_no_back", store: Store::Menu, values: ON_OFF, first: Some("DARNER_WC_NO_BACK") },
+    Start {
+        key: "inplace_view",
+        store: Store::Menu,
+        values: &[("0", "look.inplace_view.off"), ("1", "look.inplace_view.part"), ("2", "look.inplace_view.buffers")],
+        first: Some("DARNER_INPLACE_VIEW"),
+    },
+    Start { key: "soft_views", store: Store::Menu, values: ON_OFF, first: Some("DARNER_SOFT_VIEWS") },
+    Start { key: "texture_no_wait", store: Store::Menu, values: ON_OFF, first: Some("DARNER_TEXTURE_NO_WAIT") },
+    Start {
+        key: "texture_pass_budget",
+        store: Store::Menu,
+        values: &[("auto", "menu.choice.auto"), ("8", "8 ms"), ("16", "16 ms")],
+        first: Some("DARNER_TEXSPK_PASS_MS"),
+    },
+    Start {
+        key: "ram_trim",
+        store: Store::Menu,
+        values: &[
+            ("driver-cache", "look.ram_trim.driver_cache"),
+            ("soft", "look.ram_trim.soft"),
+            ("whole", "look.ram_trim.whole"),
+            ("off", "menu.choice.off"),
+        ],
+        first: Some("DARNER_RAM_TRIM"),
+    },
+    Start { key: "pipeline_release", store: Store::Menu, values: ON_OFF, first: Some("DARNER_PIPELINE_RELEASE") },
+    Start { key: "audio_heap_lock", store: Store::Menu, values: OFF_ON, first: Some("DARNER_AUDIO_HEAP_LOCK") },
     // Darner's PRECOMPILE WORKERS (Tools): the workers of the next shader preload
     // (`darner preload`, `DARNER_PRELOAD_JOBS`); auto is each step's own default.
     Start { key: "preload_workers", store: Store::Menu, values: PRELOAD_WORKERS, first: Some("DARNER_PRELOAD_JOBS") },
@@ -240,6 +271,20 @@ pub(super) const STARTS: &[Start] = &[
         first: None,
     },
 ];
+
+/// Darner's rows whose feature this build does not have yet: shown dimmed,
+/// not changed, with the note (a message key) that says why. PARITY.md
+/// lists them.
+pub(super) const NOT_IN_BUILD: &[(&str, &str)] = &[
+    ("inplace_view", "look.start.inplace_view.missing"),
+    ("soft_views", "look.start.soft_views.missing"),
+    ("texture_pass_budget", "look.start.texture_pass_budget.missing"),
+];
+
+/// The note of a row [`NOT_IN_BUILD`] holds.
+pub(super) fn not_in_build(key: &str) -> Option<&'static str> {
+    NOT_IN_BUILD.iter().find(|(k, _)| *k == key).map(|(_, note)| *note)
+}
 
 pub(super) fn start(key: &str) -> Option<usize> {
     STARTS.iter().position(|s| s.key == key)
@@ -822,6 +867,26 @@ mod tests {
                 seen.push(v);
             }
         }
+    }
+
+    /// Darner's Memory rows: Darner's defaults first, every dimmed one a
+    /// row of its own.
+    #[test]
+    fn darners_memory_rows_start_at_darners_defaults() {
+        let first = |key: &str| STARTS[start(key).unwrap_or_else(|| panic!("{key}"))].values[0].0;
+        assert_eq!(first("wc_no_back"), "1");
+        assert_eq!(first("texture_no_wait"), "1");
+        assert_eq!(first("pipeline_release"), "1");
+        assert_eq!(first("soft_views"), "1");
+        assert_eq!(first("ram_trim"), "driver-cache");
+        assert_eq!(first("audio_heap_lock"), "0");
+        assert_eq!(first("inplace_view"), "0");
+        assert_eq!(first("texture_pass_budget"), "auto");
+        for (key, note) in NOT_IN_BUILD {
+            assert!(start(key).is_some(), "{key}");
+            assert_eq!(not_in_build(key), Some(*note));
+        }
+        assert_eq!(not_in_build("ram_trim"), None);
     }
 
     /// The preload's workers row offers auto first and counts the app's

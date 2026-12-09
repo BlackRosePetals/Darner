@@ -1617,6 +1617,13 @@ fn install_gap() {
     });
 }
 
+/// Whether this thread has a change of mapping under way or waits to make
+/// one ([`title_memory_remapping`]): it must not wait for one to end
+/// (`crate::nowait`).
+pub(crate) fn this_thread_remapping() -> bool {
+    CHANGING.get() != 0
+}
+
 /// What the runtime holds while it changes what title memory shows
 /// ([`title_memory_remapping`]).
 pub struct Remapping {

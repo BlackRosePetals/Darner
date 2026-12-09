@@ -608,6 +608,18 @@ pub(crate) fn making() -> u64 {
     make::waiting()
 }
 
+/// Host pipelines loaded from the library and compiled so far (Darner's RAM
+/// trim, `crate::ramtrim`: a slice stops when it moved).
+pub(crate) fn made_so_far() -> u64 {
+    make::made_so_far()
+}
+
+/// Whether the display driver is busy with pipelines: some are queued or
+/// being made (`crate::ramtrim` leaves its cache files alone meanwhile).
+pub(crate) fn driver_busy() -> bool {
+    making() > 0 || make::making_now() > 0
+}
+
 /// Host pipelines, for the performance panel: made (compiled by the
 /// driver) and loaded from the library since the start; being made now (our
 /// translation and the driver's compile), and queued and not made yet.

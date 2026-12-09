@@ -835,7 +835,7 @@ struct Episode {
 static EPISODE: Mutex<Option<Episode>> = Mutex::new(None);
 
 /// Library loads and compiles so far.
-fn made_so_far() -> u64 {
+pub(super) fn made_so_far() -> u64 {
     super::blobs::MADE.load(Ordering::Relaxed) + super::blobs::LOADED.load(Ordering::Relaxed)
 }
 
