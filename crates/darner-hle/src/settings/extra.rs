@@ -230,6 +230,22 @@ pub(super) const STARTS: &[Start] = &[
     // Darner's PRECOMPILE WORKERS (Tools): the workers of the next shader preload
     // (`darner preload`, `DARNER_PRELOAD_JOBS`); auto is each step's own default.
     Start { key: "preload_workers", store: Store::Menu, values: PRELOAD_WORKERS, first: Some("DARNER_PRELOAD_JOBS") },
+    // Darner's F1 Lighting rows and its ray tracing rows (`super::lighting`).
+    Start { key: "light_estimate", store: Store::Menu, values: super::lighting::LIGHT_ESTIMATE, first: Some("DARNER_AMBIENT") },
+    Start { key: "shadow_lift", store: Store::Menu, values: super::lighting::SHADOW_LIFT, first: Some("DARNER_SHADOW_LIFT") },
+    Start { key: "neutral_probe", store: Store::Menu, values: super::lighting::NEUTRAL_PROBE, first: Some("DARNER_PROBE_NEUTRAL") },
+    Start { key: "reflection_estimate", store: Store::Menu, values: OFF_ON, first: Some("DARNER_AMBIENT_SPECULAR") },
+    Start { key: "fog_cap", store: Store::Menu, values: super::lighting::FOG_CAP, first: Some("DARNER_AMBIENT_AIR") },
+    Start { key: "water_light", store: Store::Menu, values: ON_OFF, first: Some("DARNER_WATER_LIGHT") },
+    Start { key: "leave_out", store: Store::Menu, values: super::lighting::LEAVE_OUT, first: Some("DARNER_LEAVE_OUT") },
+    Start { key: "distant_rt_shadows", store: Store::Menu, values: ON_OFF, first: Some("DARNER_DISTANT_RT_SHADOWS") },
+    Start { key: "repainted_textures", store: Store::Menu, values: super::lighting::REPAINTED, first: None },
+    Start { key: "chroma_scrub", store: Store::Menu, values: OFF_ON, first: Some("DARNER_AMBIENT_CHROMA_SCRUB") },
+    Start { key: "mirror_light", store: Store::Menu, values: super::lighting::MIRROR_LIGHT, first: Some("DARNER_MIRROR_AMBIENT") },
+    Start { key: "ray_tracing", store: Store::Menu, values: super::lighting::RAY_TRACING, first: Some("DARNER_MENU_RT") },
+    Start { key: "hw_rt_host", store: Store::Menu, values: super::lighting::HW_RT_HOST, first: None },
+    Start { key: "hw_rt_positions", store: Store::Menu, values: super::lighting::HW_RT_POSITIONS, first: None },
+    Start { key: "hw_rt_compact", store: Store::Menu, values: super::lighting::HW_RT_COMPACT, first: None },
     Start {
         key: "graphics_preset",
         store: Store::Menu,
@@ -384,6 +400,10 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
                 println!("settings       menu: controls.ini not written ({e})");
             }
         }
+    }
+    if super::lighting::set_live(o.key, value) {
+        println!("settings       menu: {} -> {}", o.key, name(o.values[to].1));
+        return;
     }
     if o.key.starts_with("panel_") {
         // At once: the panels read it at their next painting.

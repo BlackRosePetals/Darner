@@ -912,6 +912,8 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
     let Ok(storage) = cfg.data_subdir(&format!("{:08X}/storage", title.id)) else { return (stream, card) };
     let settings = storage.with_file_name("settings.ini");
     let value = |key: &str| darner_hle::settings::menu_value(&settings, key);
+    // F1 > Lighting and Picture > Ray tracing (Darner's rows).
+    darner_hle::settings::lighting_choices(&settings);
     let vars: [(&str, &'static str, fn(&str) -> Option<&'static str>); 25] = [
         ("controls", "DARNER_CONTROLS", |v| match v {
             "mnk" => Some("mnk"),

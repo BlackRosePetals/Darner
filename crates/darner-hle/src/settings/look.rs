@@ -79,10 +79,31 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
             ("look.section.output", &["*console", "resolution", "+stretch", "frame_rate", "reflex"]),
             ("look.section.upscaler", &["upscaler", "scaling_mode", "upscaler_mode", "+dlss_preset", "upscaler_sharpening"]),
             ("look.section.detail", &["taa", "texture_detail", "+graphics_preset"]),
+            ("look.section.ray_tracing", &["+ray_tracing", "+hw_rt_host", "+hw_rt_positions", "+hw_rt_compact"]),
         ],
     ),
     ("look.tab.effects", &[("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"])]),
-    ("look.tab.lighting", &[("look.section.image", &["gamma", "exposure"])]),
+    (
+        "look.tab.lighting",
+        &[(
+            "look.section.image",
+            &[
+                "+light_estimate",
+                "+shadow_lift",
+                "exposure",
+                "gamma",
+                "+neutral_probe",
+                "+reflection_estimate",
+                "+fog_cap",
+                "+water_light",
+                "+leave_out",
+                "+distant_rt_shadows",
+                "+repainted_textures",
+                "+chroma_scrub",
+                "+mirror_light",
+            ],
+        )],
+    ),
     (
         "look.tab.memory",
         &[("look.section.memory", &["+stream_budget", "+card_budget", "*heap", "+rebar", "nvapi_cvv"])],
@@ -252,7 +273,7 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
             let now = super::extra::asked().or(super::extra::heap().flatten());
             Some((super::extra::HEAPS.len(), super::extra::HEAPS.iter().position(|&mb| Some(mb) == now).unwrap_or(0)))
         }
-        Item::Start(i) if !super::extra::fixed(i) => Some((super::extra::STARTS[i].values.len(), super::extra::current(s, i))),
+        Item::Start(i) if !super::extra::fixed(i) && !super::lighting::locked(super::extra::STARTS[i].key) => Some((super::extra::STARTS[i].values.len(), super::extra::current(s, i))),
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
@@ -658,7 +679,7 @@ fn view(s: &State) -> View {
                         value: values[at].clone(),
                         control: if off_on { Control::Switch(o.values[at].0 == "1") } else { Control::Choice },
                         values,
-                        dim: fixed,
+                        dim: fixed || super::lighting::locked(o.key),
                         pending: false,
                     }
                 }
@@ -783,6 +804,8 @@ fn view(s: &State) -> View {
                     | "ds_lightbar"
                     | "haptics_gain"
             ) || o.key.starts_with("panel_")
+                || super::lighting::live(o.key)
+                || super::lighting::locked(o.key)
                 || (o.key == "ds_haptics" && crate::modules::gameinput::dualsense_haptics_live())
             {
                 Vec::new()
@@ -791,6 +814,9 @@ fn view(s: &State) -> View {
             };
             if super::extra::fixed(i) {
                 notes.push(darner_core::i18n::format("look.start.fixed_by", &[&o.first.unwrap_or("")]));
+            }
+            if let Some(note) = super::lighting::locked_note(o.key) {
+                notes.push(t(note).to_owned());
             }
             (
                 t(&format!("look.start.{}.label", o.key)).to_owned(),
