@@ -169,6 +169,8 @@ pub(crate) extern "system" fn wait(
         darner_tracy::frame_mark_named!("title frame (origin event)");
         crate::host::tick();
         crate::stall::start();
+        // Darner's RAM trim: its sweep and its line (`crate::ramtrim`).
+        crate::ramtrim::frame(frame);
         crate::reflex::submit_begin();
         if !token.is_null() {
             // SAFETY: checked non-null; the title passes its token.

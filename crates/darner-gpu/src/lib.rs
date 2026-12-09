@@ -17,6 +17,14 @@
 
 mod submitzones;
 mod barcap;
+/// Darner's small-card guard and its Series S profile for 8 GB cards (CARRY.md row 2).
+pub mod smallcard;
+/// Darner's RAM trim (`DARNER_RAM_TRIM`): untouched memory handed back to Windows.
+mod ramtrim;
+/// Darner's skip of big copy-backs (`DARNER_WC_NO_BACK`).
+mod wcnoback;
+/// Darner's texture no-wait (`DARNER_TEXTURE_NO_WAIT`): reads of title memory do not wait for a remap.
+mod nowait;
 /// The title's write-combined heap as card memory the CPU maps (`DARNER_REBAR_POOLS=1`; ReBAR
 /// stage 3, off by default).
 pub mod rebar_pool;

@@ -10,7 +10,7 @@ Every port PR does three things:
 | Order | Feature | Earlier switches (kept as they are) | Status |
 |---|---|---|---|
 | 1 | Per-phase frame-time stats panel (F3) | panel switches | done: Darner's own panel, `overlay/dstats.rs` |
-| 2 | Small-card memory guard, #899 adaptive headroom, Series S profile for 8 GB cards | guard and headroom switches | to do |
+| 2 | Small-card memory guard, #899 adaptive headroom, Series S profile for 8 GB cards, and the F1 Memory tab | `DARNER_SMALL_CARD_HEADROOM_MB`, `DARNER_VRAM_BUDGET_MB`, `DARNER_WC_NO_BACK`, `DARNER_TEXTURE_NO_WAIT`, `DARNER_RAM_TRIM`, `DARNER_PIPELINE_RELEASE`, `DARNER_AUDIO_HEAP_LOCK`, `DARNER_TEXTURE_QUALITY` | done (see below); dimmed: card reads game memory, soft views, texture pass budget |
 | 3 | **ReBAR, full port** (owner, 2026-12-09: "with its current switches and everything") | `DARNER_GPU_UPLOAD`, `DARNER_GPU_UPLOAD_MB`, `DARNER_REBAR_BACK_SKIP`, `DARNER_REBAR_COPY_WAIT`, `DARNER_REBAR_FILLS_ALONE`, `DARNER_REBAR_POOLS`, `DARNER_REBAR_READ_HIGH`, `DARNER_WC_BAR`, `DARNER_WINDOWS_BAR_MB`, `DARNER_WINDOWS_BAR_PERCENT`, `DARNER_PORTED_USE_POOL`, `DARNER_HW_RT_INPLACE_BARRIERS`, the F1 ReBAR row, and "ReBAR forces the upload relay and owned path off". All keep their `main` defaults. | stage 1 done (see below) |
 | 4 | Non-RT mode for weaker cards | | to do |
 | 5 | CAS sharpening, DOF off | | to do |
@@ -31,6 +31,24 @@ Already in the new base, so not ported (it carries its own versions):
 A switch that clashes: where a base switch and an earlier Darner switch now have the same `DARNER_*` name but mean different things, the port renames Darner's switch and says so in its PR.
 
 Known issue on the base, to fix early: textures that arrive late cause short freezes, and objects are culled late (cars vanish just before a crash).
+
+## Memory tab (row 2): where each row stands
+
+| F1 > Memory row | Switch | State | Default |
+|---|---|---|---|
+| Video memory limit | `DARNER_VRAM_BUDGET_MB` | wired to the base's card budget (`--card-budget`, `cardmem`); the row is the base's, with Darner's name | auto (the system's) |
+| (no row) small-card guard | `DARNER_SMALL_CARD_HEADROOM_MB` | ported (`smallcard.rs`, in `cardmem`'s look): a budget under 7,680 MB is planned 512 MB under, with no limit given. The base's own margin (a sixteenth of the budget) stays under it: that is its adaptive headroom. Darner's "#899" is not named in either tree's history; nothing else of that name was found | 512 |
+| (no row) Series S for 8 GB cards | none | ported (`smallcard.rs`, `run.rs`): no console named (command line, F1) → Series S on a card of 8 GB or less, Series X on a larger one | by the card |
+| Skip big copy-backs | `DARNER_WC_NO_BACK`, `_MIN_KB`, `_MIN_BYTES` | ported (`wcnoback.rs`, hook in `Shadow::gpu_writes`): big write-combined buffers' shader writes stay on the card. Not ported: `DARNER_WC_NO_BACK_PC`, `_RT`, `DARNER_WC_KEEP_LEFT` (Darner's write-back classes the base lacks) | on, 1 MiB |
+| ReBAR | `DARNER_GPU_UPLOAD` | in (row 3) | off |
+| Card reads game memory | `DARNER_INPLACE_VIEW` | dimmed: needs Darner's `inplace.rs` (2,707 lines: heaps opened over the page pool's sections, placed windows declaring their writes to the copy machinery) and Darner's xmem section handling; the base's pool sections are `SEC_RESERVE`, which the host refuses to open | off |
+| Soft views | `DARNER_SOFT_VIEWS` | dimmed, shown on: it keeps the page-mapping copies' (`CopyPageMappingsBatchX`) views out of Windows; the base never runs those copies (`queue.rs`: its pager streams instead), so none is made | on (in effect) |
+| Texture no wait | `DARNER_TEXTURE_NO_WAIT` | the base's own behaviour (`safecopy::read` reads through the kernel while a remap is under way); `0` now waits for the remap, bounded at 0.1 s (`nowait.rs`) | on |
+| Texture quality | `DARNER_TEXTURE_QUALITY` | the base's texture detail (one row, moved from Picture, Darner's name): levels down for every streamed texture; Darner's size-based cut (`resource/quality.rs`) is on its own texture copies, which the base does not have. The variable maps full→0, high/medium/half→1, low→2 | full |
+| RAM trim | `DARNER_RAM_TRIM` and its `_FREE_MB`, `_SET_MB`, `_SLICE_MB` | ported (`ramtrim.rs`, swept from the frame's start): classes driver-cache and mapped-file; `own` and `title` find nothing (no pageable CPU mirrors, no page map in the base) | driver-cache |
+| Free idle pipelines | `DARNER_PIPELINE_RELEASE` | wired to the base's release of unasked graphics pipelines: `0` keeps them, as `DARNER_KEEP_GRAPHICS_PIPELINES=1` | on |
+| Texture pass budget | `DARNER_TEXSPK_PASS_MS` | dimmed: the base has no per-frame pass over textures picked by index (its textures are filled at the title's statements), so there is nothing to budget | auto |
+| Keep audio in RAM | `DARNER_AUDIO_HEAP_LOCK` | wired to the base's `DARNER_AUDIO_LOCK` (either name) | off |
 
 ## ReBAR port: where each switch stands
 

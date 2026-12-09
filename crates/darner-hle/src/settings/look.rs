@@ -94,14 +94,21 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             ("look.section.output", &["*console", "resolution", "+stretch", "frame_rate", "reflex"]),
             ("look.section.upscaler", &["upscaler", "scaling_mode", "upscaler_mode", "+dlss_preset", "upscaler_sharpening"]),
-            ("look.section.detail", &["taa", "texture_detail", "+graphics_preset"]),
+            ("look.section.detail", &["taa", "+graphics_preset"]),
         ],
     ),
     ("look.tab.effects", &[("look.section.blur", &["motion_blur", "motion_blur_limit", "motion_blur_scale"])]),
     ("look.tab.lighting", &[("look.section.image", &["gamma", "exposure"])]),
     (
         "look.tab.memory",
-        &[("look.section.memory", &["+stream_budget", "+card_budget", "*heap", "+rebar", "nvapi_cvv"])],
+        &[
+            ("look.section.memory", &["+card_budget", "+stream_budget", "*heap", "+rebar", "nvapi_cvv"]),
+            // Darner's Memory rows: its texture quality is the base's texture
+            // detail (one row); the rest from `extra::STARTS`.
+            ("look.section.copies", &["+wc_no_back", "+inplace_view", "+soft_views", "+texture_no_wait"]),
+            ("look.section.texture_memory", &["texture_detail", "+texture_pass_budget"]),
+            ("look.section.ram", &["+ram_trim", "+pipeline_release", "+audio_heap_lock"]),
+        ],
     ),
     (
         "look.tab.frames",
@@ -312,6 +319,15 @@ fn tabs(s: &State) -> Vec<Tab> {
 /// The section of the actions (drawn as buttons, with no heading).
 const ACTIONS: &str = "look.section.actions";
 
+/// The note of a `STARTS` row this build cannot act on yet (Darner's feature not in it):
+/// shown dimmed, with the note in place of its help; none for a row that works.
+fn waiting(i: usize) -> Option<&'static str> {
+    if super::advanced::waiting(i) {
+        return Some("look.start.waiting");
+    }
+    super::extra::not_in_build(super::extra::STARTS[i].key)
+}
+
 /// Whether a row is something the menu does rather than a setting: shown as a button.
 fn is_action(item: &Item) -> bool {
     matches!(
@@ -382,7 +398,7 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
             let now = super::extra::asked().or(super::extra::heap().flatten());
             Some((super::extra::HEAPS.len(), super::extra::HEAPS.iter().position(|&mb| Some(mb) == now).unwrap_or(0)))
         }
-        Item::Start(i) if !super::extra::fixed(i) && !super::advanced::waiting(i) => Some((super::extra::STARTS[i].values.len(), super::extra::current(s, i))),
+        Item::Start(i) if !super::extra::fixed(i) && waiting(i).is_none() => Some((super::extra::STARTS[i].values.len(), super::extra::current(s, i))),
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
@@ -714,8 +730,9 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             Some(&Item::Start(i)) if super::extra::fixed(i) => {
                 s.menu.note = Some(t("look.start.fixed").to_owned());
             }
-            Some(&Item::Start(i)) if super::advanced::waiting(i) => {
-                s.menu.note = Some(t("look.start.waiting").to_owned());
+            // Darner's rows this build has no feature for yet: shown, not changed.
+            Some(&Item::Start(i)) if waiting(i).is_some() => {
+                s.menu.note = waiting(i).map(|n| t(n).to_owned());
             }
             Some(&Item::Start(i)) => {
                 let n = super::extra::STARTS[i].values.len();
@@ -979,7 +996,7 @@ fn view(s: &State) -> View {
                         value: values[at].clone(),
                         control: if off_on { Control::Switch(o.values[at].0 == "1") } else { Control::Choice },
                         values,
-                        dim: fixed || super::advanced::waiting(i),
+                        dim: fixed || waiting(i).is_some(),
                         pending: false,
                     }
                 }
@@ -1137,8 +1154,8 @@ fn view(s: &State) -> View {
             if super::extra::fixed(i) {
                 notes.push(darner_core::i18n::format("look.start.fixed_by", &[&o.first.unwrap_or("")]));
             }
-            if super::advanced::waiting(i) {
-                notes = vec![t("look.start.waiting").to_owned()];
+            if let Some(note) = waiting(i) {
+                notes = vec![t(note).to_owned()];
             }
             (
                 t(&format!("look.start.{}.label", o.key)).to_owned(),
