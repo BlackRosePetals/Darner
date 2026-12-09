@@ -70,6 +70,9 @@ pub struct MenuView {
     pub tab: usize,
     /// The tab under the mouse, lit as a desktop tab is on hover.
     pub hover_tab: Option<usize>,
+    /// The list's first row as the menu left it (none: from the picked row), and whether the
+    /// picked row may be off it (the wheel scrolled the page, not the selection).
+    pub top: Option<(usize, bool)>,
     pub rows: Vec<MenuRow>,
     /// Which of `rows` is picked.
     pub picked: usize,
@@ -127,6 +130,30 @@ fn first_shown(at: usize, total: usize, shown: usize) -> usize {
     }
 }
 
+/// The list's first row: where the menu left it while the picked row is on it (hovering a
+/// row, or the wheel, never moves the list), else the least move that shows the picked row.
+fn list_top(top: Option<(usize, bool)>, at: usize, total: usize, shown: usize) -> usize {
+    let most = total.saturating_sub(shown);
+    match top {
+        None => first_shown(at, total, shown),
+        Some((t, free)) => {
+            let t = t.min(most);
+            if free || (at >= t && at < t + shown) {
+                t
+            } else if at < t {
+                at
+            } else {
+                first_shown(at, total, shown)
+            }
+        }
+    }
+}
+
+/// The list as last painted: its tab, first row, rows in all and rows shown.
+pub fn painted_list() -> Option<(usize, usize, usize, usize)> {
+    LAST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|h| h.list)
+}
+
 /// What lies under a point of the box (a click): a tab, a row of [`MenuView::rows`] (and
 /// whether on its arrow that steps back), or an answer to the reset question.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,6 +174,8 @@ struct Hits {
     tabs: Vec<(usize, [u32; 4])>,
     rows: Vec<(usize, [u32; 4], Option<(u32, u32)>)>,
     answers: Vec<(bool, [u32; 4])>,
+    /// The list: its tab, first row, rows in all and rows shown ([`painted_list`]).
+    list: (usize, usize, usize, usize),
 }
 
 static LAST: Mutex<Option<Hits>> = Mutex::new(None);
@@ -443,7 +472,8 @@ fn render(v: &MenuView, height: u32) -> Option<(Canvas, Hits)> {
     };
     let total = listed.len();
     let picked_at = listed.iter().position(|&i| i == v.picked).unwrap_or(0);
-    let top_row = first_shown(picked_at, total, shown);
+    let top_row = list_top(v.top, picked_at, total, shown);
+    hits.list = (v.tab, top_row, total, shown);
     for (slot, (i, row)) in listed
         .iter()
         .map(|&i| (i, &v.rows[i]))
@@ -999,6 +1029,7 @@ mod tests {
         }));
         MenuView {
             hover_tab: None,
+            top: None,
             title: "Settings".into(),
             hint: "F1 closes".into(),
             tabs: ["Picture", "Effects", "Lighting", "Memory", "Frame gen", "Display", "Stats", "Controls", "Tools"].map(String::from).to_vec(),
@@ -1051,6 +1082,12 @@ mod tests {
         assert_eq!(first_shown(29, 30, ROWS), 19);
         assert_eq!(first_shown(5, 8, ROWS), 0);
         assert_eq!(first_shown(8, 30, ROWS_OVER_BUTTONS), 1);
+        // Left where it was while the picked row is on it; the wheel's page keeps it off.
+        assert_eq!(list_top(Some((0, false)), 9, 30, 10), 0, "hover on the last row shown");
+        assert_eq!(list_top(Some((5, false)), 15, 30, 10), 7, "a key past the bottom");
+        assert_eq!(list_top(Some((5, false)), 3, 30, 10), 3, "a key above the top");
+        assert_eq!(list_top(Some((12, true)), 0, 30, 10), 12, "the wheel's page");
+        assert_eq!(list_top(Some((40, true)), 0, 30, 10), 20, "never past the end");
     }
 
     #[test]
@@ -1157,6 +1194,7 @@ fn tests_view() -> MenuView {
     };
     MenuView {
         hover_tab: None,
+        top: None,
         title: "SETTINGS".into(),
         hint: "F1 closes  Q/E tabs  Enter list  X default".into(),
         tabs: ["PICTURE", "SCREEN EFFECTS", "LIGHTING", "MEMORY", "FRAME GENERATION", "DISPLAY AND INFO", "STATS PANEL (F3)", "CONTROLS", "TOOLS", "ADVANCED (FOR TESTS)"]

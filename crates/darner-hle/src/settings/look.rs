@@ -37,6 +37,9 @@ pub(super) struct Place {
     last_cursor: Option<(u32, u32)>,
     /// The tab under the mouse (lit).
     hover_tab: Option<usize>,
+    /// The list's first row on a tab, as last painted or as the wheel put it, and whether the
+    /// picked row may be off it (the wheel moved the page): `dmenu::MenuView::top`.
+    top: Option<(usize, usize, bool)>,
 }
 
 /// A row of a tab: an option (an index into the state's) or the menu's style.
@@ -647,12 +650,29 @@ pub(super) fn mouse(s: &mut State) -> bool {
     let down = left_button_down();
     let clicked = down && !s.menu.look.mouse_down;
     s.menu.look.mouse_down = down;
+    // The list where it was last painted (a key may have moved it), so hovering leaves it there.
+    if let Some((tab, top, ..)) = dmenu::painted_list()
+        && tab == s.menu.look.tab
+    {
+        let free = s.menu.look.top.is_some_and(|(t, _, f)| t == tab && f);
+        s.menu.look.top = Some((tab, top, free));
+    }
     let notches = mouse::take_menu_wheel();
     let mut changed = false;
     if notches != 0 {
-        let act = if notches > 0 { UP } else { DOWN };
-        for _ in 0..notches.unsigned_abs().min(8) {
-            act_on(s, act);
+        if s.menu.look.choosing.is_some() || s.menu.look.ask_reset {
+            // A value list or the question: the wheel steps through it.
+            let act = if notches > 0 { UP } else { DOWN };
+            for _ in 0..notches.unsigned_abs().min(8) {
+                act_on(s, act);
+            }
+        } else if let Some((tab, top, total, shown)) = dmenu::painted_list()
+            && tab == s.menu.look.tab
+        {
+            // The wheel scrolls the page, three rows a notch; the selection stays.
+            let most = total.saturating_sub(shown) as i64;
+            let to = (top as i64 - i64::from(notches) * 3).clamp(0, most) as usize;
+            s.menu.look.top = Some((tab, to, true));
         }
         changed = true;
     }
@@ -784,6 +804,10 @@ fn client_to_output((cx, cy): (i32, i32), (cw, ch): (i32, i32), (width, height):
 
 /// The new look's share of a press: `act`, the actions pressed or repeating.
 pub(super) fn act_on(s: &mut State, act: u32) {
+    // A key (or a click) moves the selection: the list follows it again.
+    if let Some((.., free)) = s.menu.look.top.as_mut() {
+        *free = false;
+    }
     let tabs = tabs(s);
     let n = tabs.len();
     s.menu.look.row.resize(n, 0);
@@ -1085,6 +1109,8 @@ struct View {
     ask_reset: bool,
     /// The tab under the mouse (lit).
     hover_tab: Option<usize>,
+    /// The list's first row (`dmenu::MenuView::top`).
+    top: Option<(usize, bool)>,
     see: u8,
     /// The text's own scale (letters and button prompts, not the layout).
     text: f32,
@@ -1606,6 +1632,7 @@ fn view(s: &State) -> View {
     };
     let mut view = View {
         hover_tab: s.menu.look.hover_tab,
+        top: s.menu.look.top.filter(|&(t, ..)| t == tab).map(|(_, top, free)| (top, free)),
         chinese,
         title: t("look.title").to_owned(),
         tabs: tabs.iter().map(|t_| upper(t(t_.name), chinese)).collect(),
@@ -1791,6 +1818,7 @@ fn darner_view(v: &View) -> dmenu::MenuView {
         tabs: v.tabs.clone(),
         tab: v.tab,
         hover_tab: v.hover_tab,
+        top: v.top,
         rows,
         picked: v.picked,
         about_title: v.help_title.clone(),
@@ -1964,6 +1992,7 @@ mod tests {
         };
         View {
             hover_tab: None,
+            top: None,
             chinese: false,
             title: "DARNER SETTINGS".into(),
             tabs: (0..7).map(|i| format!("TAB NUMBER {i}")).collect(),
