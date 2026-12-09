@@ -77,11 +77,32 @@ pub(crate) enum Place {
 /// How many places there are ([`SPENT`]).
 pub(crate) const PLACES: usize = Place::FrameWait as usize + 1;
 
-/// Nanoseconds spent in each place and stage since the start, summed over
-/// every thread: a place entered inside a stage pauses the stage until it
-/// ends. In every build (two clock reads a stage), for the F3 panel's
-/// per-phase bar (`overlay::perf`).
-pub(crate) static SPENT: [AtomicU64; PLACES] = [const { AtomicU64::new(0) }; PLACES];
+/// Threads timed apart ([`SPENT`]); the last slot holds every thread past
+/// the others.
+pub(crate) const SLOTS: usize = 32;
+
+/// Nanoseconds spent in each place and stage since the start, per thread
+/// (each thread its slot, [`slot`]): a place entered inside a stage pauses
+/// the stage until it ends. In every build (two clock reads a stage), for
+/// the F3 panel's per-phase bar (`overlay::perf`), which takes the thread
+/// that presents as the frame's and the others' as work beside it.
+pub(crate) static SPENT: [[AtomicU64; PLACES]; SLOTS] = [const { [const { AtomicU64::new(0) }; PLACES] }; SLOTS];
+
+/// The slots handed out so far.
+static SLOTS_TAKEN: AtomicU64 = AtomicU64::new(0);
+
+/// This thread's slot of [`SPENT`].
+fn slot() -> usize {
+    thread_local! {
+        static SLOT: usize = (SLOTS_TAKEN.fetch_add(1, Ordering::Relaxed) as usize).min(SLOTS - 1);
+    }
+    SLOT.with(|s| *s)
+}
+
+/// [`SPENT`] now, by slot and place.
+pub(crate) fn spent_now() -> [[u64; PLACES]; SLOTS] {
+    std::array::from_fn(|t| std::array::from_fn(|p| SPENT[t][p].load(Ordering::Relaxed)))
+}
 
 thread_local! {
     /// The places and stages this thread is in, innermost last, each with
@@ -92,7 +113,7 @@ thread_local! {
 /// Adds the time of the innermost place so far to [`SPENT`], from `now` on.
 fn count_top(stack: &mut [(Place, Instant)], now: Instant) {
     if let Some((place, since)) = stack.last_mut() {
-        SPENT[*place as usize].fetch_add(now.duration_since(*since).as_nanos() as u64, Ordering::Relaxed);
+        SPENT[slot()][*place as usize].fetch_add(now.duration_since(*since).as_nanos() as u64, Ordering::Relaxed);
         *since = now;
     }
 }
@@ -265,7 +286,7 @@ mod tests {
     use super::*;
 
     fn spent(place: Place) -> u64 {
-        SPENT[place as usize].load(Ordering::Relaxed)
+        SPENT[slot()][place as usize].load(Ordering::Relaxed)
     }
 
     /// A stage's time goes to it until the next stage; a place entered

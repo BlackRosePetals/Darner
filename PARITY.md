@@ -50,7 +50,7 @@ The rows below drive code the base does not have yet. Each one comes with its fe
 | Memory | Card reads game memory, soft views, texture no wait, skip big copy-backs, ReBAR's test switches beyond the row (see CARRY.md; the ReBAR row itself is in, under Memory), RAM trim, free idle pipelines, texture pass budget, keep audio in RAM |
 | Frame generation | FSR 4 INT8 model, frame gen paused in movies, force 3x on RTX 40 |
 | Display and info | What limits FPS (F2 advisor), FPS at the top, FPS and stats position, tearing, frame pacing, keep screen on, idle power saver, skip start screen, world speaker volume |
-| Stats panel | Darner's panel parts (console and build, resolution, RAM and CPU, PC specs, graphs, cost); the per-phase bar is in (F3, "Phases per frame"), measured on the base's own submit stages |
+| Stats panel | none: every Darner F3 part is in (FPS, console and build, picture, GPU, memory, CPU, PC specs, graphs, cost, the per-phase bar) |
 | Controls | Mouse capture, MNK switch, map key speed, English keyboard, direct mouse aim, other controllers (SDL), Stadia controller |
 | Tools | Precompile workers, Darner and shader cache folders, preload shaders, clear shader cache, reset, export and import game saves, auto-detect again, zip logs |
 | Advanced (for tests) | Early depth test, relay, card steps, constants after placed copies, narrow GPU barriers, indirect batch, card compares from, constants heap in place, thin lists, join parts, async submit, recording threads, narrow bake waits, rain fog fix, record set guard, step over game checks |
