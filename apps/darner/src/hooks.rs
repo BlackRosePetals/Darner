@@ -720,7 +720,7 @@ unsafe extern "system" fn slot_ensure_locked(this: usize, size: u32, slot: usize
 /// second, `is_free_node(-1)` is true and the "mint a node" path hands -1 to
 /// that merge. Call before the title runs.
 ///
-/// Ported from Victory-xmem's `crates/victory-loader/src/range_allocator.rs`
+/// Ported from an earlier fork's range allocator
 /// (upstream PR #466, by vMohammad24, GPL-3.0-or-later; ported 2026-12-06):
 /// the same two fixes at the same three RVAs, with `darner_loader::detour`
 /// building the relay, the copy of the displaced prologue and the jump back,

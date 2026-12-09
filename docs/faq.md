@@ -38,12 +38,12 @@ Two possibilities:
 
 ### 5. Do I still need NVIDIA Profile Inspector? Why did Profile Inspector not stop my crashes?
 - **With Darner's `darner.exe`:** **No** — just run `& "C:\path\to\Darner\bin\darner.exe" nv-profile --mb 2048` (or `1024` on 8 GB GPUs) once from an **Administrator PowerShell**.
-- **Why manual Profile Inspector failed for many people:** Early guides copied from older builds told users to add `victory.exe` in step 10 instead of **`darner.exe`**! Because the executable is named **`darner.exe`**, adding `victory.exe` leaves `darner.exe` at the default 512 MiB heap (our startup `[advisor]` warns you if `darner.exe` is still at 512 MiB).
+- **Why manual Profile Inspector failed for many people:** Early guides copied from older builds told users to add another port's exe in step 10 instead of **`darner.exe`**! Because the executable is named **`darner.exe`**, adding another exe leaves `darner.exe` at the default 512 MiB heap (our startup `[advisor]` warns you if `darner.exe` is still at 512 MiB).
 - **Manual NVIDIA Profile Inspector steps (if using stock `darner.exe`):**
   1. Open `nvidiaProfileInspector.exe`, click **Create new profile** (sun/star icon), name it `darner`.
   2. Enable the **Show unknown settings** filter icon (top bar) so hidden driver hex keys appear.
   3. Find **`0x001ABC0F`** and set it to **`0x80000000`** (2 GB, for 12 GB+ GPUs) or **`0x40000000`** (1 GB, for 8–10 GB GPUs).
-  4. Click **Add application to current profile** and select **`Darner\bin\darner.exe`** *(NOT `victory.exe`!)*.
+  4. Click **Add application to current profile** and select **`Darner\bin\darner.exe`** *(not another port's exe)*.
   5. Click **Apply changes** (top right).
 - **If an NVIDIA device-removal crash persists after correcting the shader heap:** follow the [D3D12 device-removal diagnostics](troubleshooting-and-crashes.md#2-detailed-fixes-for-common-errors). `DARNER_D3D12_DRED=1` records the command list and faulting GPU address. In older logs, `no breadcrumbs (0x887A0004)` means DRED data was unavailable; it is not necessarily the device-removal reason.
 
@@ -71,12 +71,12 @@ Two possibilities:
 
 ### 8. Copying saves crashed Darner or started a new game from scratch!
 - **Started from scratch:** The active profile directory is normally `Darner\data\7952987A\` when using the bundled `series-s.cmd` / `series-x.cmd` launchers, which set `DARNER_DATA_DIR` to the package's `data` folder. For a custom launcher, check its `DARNER_DATA_DIR`; `darner.exe config` prints the effective `data_dir` when run in the same environment. If `DARNER_DATA_DIR` is unset, the Windows default is `%LOCALAPPDATA%\darner\data`. Copy **both** `saves\` **and** `storage\` into that profile directory, with no extra nested folder.
-- **Crashed on launch after copying:** Do **NOT** copy `settings.ini` or `temp\` from Darner/VIctory — only copy the **`saves`** and **`storage`** folders! Delete `Darner\data\7952987A\settings.ini` if you accidentally copied another port's settings file.
+- **Crashed on launch after copying:** Do **NOT** copy `settings.ini` or `temp\` from an earlier build or another port — only copy the **`saves`** and **`storage`** folders! Delete `Darner\data\7952987A\settings.ini` if you accidentally copied another port's settings file.
 
 ---
 
 ### 9. Where did the source code come from, and what if I don't trust prebuilt `.exe` files?
-- The original `src.zip` (`commit 1c2a608`, `GPL-3.0-or-later`) was published by CNF in Fluxer announcements.
+- Darner's sources and their origins are listed in [NOTICE.md](../NOTICE.md).
 - The [`stock-original`](https://git.gtahub.st/TrustNo1/Darner/tree/stock-original) branch is the **exact, unmodified** source archive.
 - Every single line added in Darner (`main`) is public and auditable via GitHub commit diffs. If you never run prebuilt `.exe` binaries from the internet (good security practice!), simply install Rust + Visual Studio C++ Build Tools + Windows SDK and run `cargo build --release -p darner` yourself.
 

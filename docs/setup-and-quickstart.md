@@ -102,14 +102,14 @@ Right after the counter reaches 100%, the title lands on its idle screen, which 
 
 ---
 
-## 4. Migrating Game Saves (Darner / VIctory / FoxHound ↔ Darner)
+## 4. Migrating Game Saves
 
-Saves are **100% compatible** across Darner, VIctory, FoxHound, and Darner because they all use the same Xbox save container format — **as long as you copy BOTH `saves` and `storage` into the exact folder level**:
+Saves from earlier Darner builds and other ports of the title are compatible because they use the same Xbox save container format — **as long as you copy BOTH `saves` and `storage` into the exact folder level**:
 
 1. **Close the game completely.**
 2. Open your source save directory:
-   - **Darner:** `%LOCALAPPDATA%\darner\data\7952987A\`
-   - **VIctory / FoxHound:** `%LOCALAPPDATA%\victory\data\7952987A\`
+   - **Earlier Darner builds:** `%LOCALAPPDATA%\darner\data\7952987A\`
+   - **Other ports:** their own `data\7952987A\` folder
 3. Copy **both** the **`saves`** folder and the **`storage`** folder.
 4. Paste both folders into the active data directory's `7952987A` folder:
    - **Bundled-launcher example** (`series-s.cmd` / `series-x.cmd`): `Darner\data\7952987A\saves\` and `Darner\data\7952987A\storage\`, because those launchers set `DARNER_DATA_DIR` to the package's `data` folder.
@@ -144,7 +144,7 @@ Darner does not require an external launcher, but if you want to build and launc
      ],
      "exe": "target\\release\\darner.exe",
      "launchArgs": "run \"{gameExe}\" --execute",
-     "notes": "Darner build of darner (github.com/TrustNo1/Darner). Not CNF's original darner or another fork.",
+     "notes": "Darner (git.gtahub.st/TrustNo1/Darner).",
      "recommended": {}
    }
    ```
