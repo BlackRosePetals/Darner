@@ -72,6 +72,14 @@ static LAST_LOOK_US: AtomicU64 = AtomicU64::new(0);
 /// `(block, when, dx, dy)` of the last hand-out, for the second camera.
 static BLEND_LATCH: Mutex<(usize, u64, i32, i32)> = Mutex::new((0, 0, 0, 0));
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+/// The title's image when it is the known build (its look function's
+/// prologue matched), whether or not the camera hook is placed: for
+/// [`is_menu_or_paused`].
+static IMAGE: AtomicUsize = AtomicUsize::new(0);
+/// More pause flags and the modal dialogs' manager (build 1.0.2.1), for
+/// [`is_menu_or_paused`].
+const EXTRA_PAUSE: usize = 0x0745_3ed0;
+const UI_MODAL_MGR: usize = 0x09e2_4df8;
 
 fn parse_direct_camera(value: Option<&str>) -> bool {
     match value.map(|v| v.trim().to_ascii_lowercase()) {
@@ -83,9 +91,20 @@ fn parse_direct_camera(value: Option<&str>) -> bool {
 
 /// Direct 1:1 mouse camera is on by default when mouse and keyboard are active,
 /// unless opted out via `DARNER_MOUSE_CAMERA=stick|0|off|false|emulated`.
+///
+/// F1 > Controls > DIRECT MOUSE AIM is this switch too: `DARNER_NATIVE_MOUSE=0`
+/// (Darner's name for it) keeps the mouse on the right stick whatever
+/// `DARNER_MOUSE_CAMERA` says.
 static WANTED: LazyLock<bool> = LazyLock::new(|| {
-    mouse::mnk_enabled() && parse_direct_camera(std::env::var("DARNER_MOUSE_CAMERA").ok().as_deref())
+    mouse::mnk_enabled()
+        && native_mouse_wanted(std::env::var("DARNER_NATIVE_MOUSE").ok().as_deref())
+        && parse_direct_camera(std::env::var("DARNER_MOUSE_CAMERA").ok().as_deref())
 });
+
+/// `DARNER_NATIVE_MOUSE`: on unless `0` (Darner's DIRECT MOUSE AIM, on by default).
+fn native_mouse_wanted(value: Option<&str>) -> bool {
+    value.is_none_or(|v| v.trim() != "0")
+}
 /// Radians per count at `sensitivity = 1.0` (`DARNER_MOUSE_CAMERA_SENS`).
 static CAMERA_SENS: LazyLock<f32> = LazyLock::new(|| {
     std::env::var("DARNER_MOUSE_CAMERA_SENS")
@@ -366,6 +385,49 @@ pub fn is_pause_menu_open() -> bool {
     false
 }
 
+/// Whether a menu, the world map, the pause screen or a dialog is up, or the
+/// settings menu is open, so keys that push a stick move a selection, not the
+/// player (Darner's MAP KEY SPEED, `crate::modules::gameinput::keymenu`).
+/// False on an unknown build, which has no such flags to read.
+pub fn is_menu_or_paused() -> bool {
+    if crate::settings::is_open() || crate::mapmouse::is_map_active() {
+        return true;
+    }
+    let base = IMAGE.load(Ordering::Acquire);
+    if base == 0 {
+        return false;
+    }
+    // SAFETY: `IMAGE` is set only for the known build (its look function's
+    // prologue matched); the RVAs lie in its mapped `.data`, and each pointer
+    // is checked before it is read through.
+    unsafe {
+        if *((base + UI_FRONTEND_ACTIVE) as *const u8) != 0
+            || *((base + USER_PAUSE) as *const u8) != 0
+            || *((base + MENU_PAUSE) as *const u8) != 0
+            || *((base + SYS_PAUSE) as *const u8) != 0
+            || ((base + LOCAL_PLAYER) as *const u64).read_unaligned() == 0
+        {
+            return true;
+        }
+        if let Some((entries, count)) = hud_table(base) {
+            if hud_comp_visible(base, entries, count, HUD_PAUSE_MENU)
+                || hud_comp_visible(base, entries, count, HUD_SHOP_MENU)
+            {
+                return true;
+            }
+            // The weapon wheel is play, not a menu.
+            if hud_comp_visible(base, entries, count, HUD_QUICK_SELECT) {
+                return false;
+            }
+        }
+        if ((base + EXTRA_PAUSE) as *const u32).read_unaligned() != 0 {
+            return true;
+        }
+        let modal = ((base + UI_MODAL_MGR) as *const u64).read_unaligned();
+        ptr_ok(modal) && ((modal + 0x14) as *const u32).read_unaligned() != 0
+    }
+}
+
 /// Places the look hook when `DARNER_MOUSE_CAMERA=direct` and the image is
 /// build 1.0.2.1 (its hook's prologue matches).
 ///
@@ -378,6 +440,9 @@ pub unsafe fn install(base: usize) {
         // title sits on a pause menu.
         READ_BASE.store(base, Ordering::Release);
         darner_gpu::pauseidle::set_probe(is_pause_menu_open);
+        // The known build: its pause and menu flags can be read
+        // ([`is_menu_or_paused`]), hook or no hook.
+        IMAGE.store(base, Ordering::Release);
     }
     if !*WANTED {
         return;
@@ -414,7 +479,16 @@ pub unsafe fn install(base: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_direct_camera;
+    use super::{native_mouse_wanted, parse_direct_camera};
+
+    #[test]
+    fn direct_mouse_aim_is_on_unless_0() {
+        assert!(native_mouse_wanted(None));
+        assert!(native_mouse_wanted(Some("")));
+        assert!(native_mouse_wanted(Some("1")));
+        assert!(!native_mouse_wanted(Some("0")));
+        assert!(!native_mouse_wanted(Some(" 0 ")));
+    }
 
     #[test]
     fn direct_camera_defaults_on_with_stick_opt_out() {

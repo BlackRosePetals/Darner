@@ -285,6 +285,7 @@ fn hook(hwnd: HWND) {
     }
     super::theme::apply(hwnd);
     detach_ime(hwnd);
+    super::ime::english_layout(hwnd);
 }
 
 /// Detaches the Windows IME from `hwnd` so CJK input methods (MS Pinyin,
@@ -294,6 +295,8 @@ fn detach_ime(hwnd: HWND) {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     let enabled = *ENABLED.get_or_init(|| {
         std::env::var("DARNER_IME_DETACH").ok().as_deref().map(str::trim) != Some("0")
+            // Darner's ENGLISH KEYBOARD detaches it in any case.
+            || super::ime::wanted()
     });
     if !enabled || hwnd.is_null() {
         return;
@@ -338,6 +341,7 @@ extern "system" fn window_proc(
     }
     if message == wm::WM_SETFOCUS {
         detach_ime(hwnd);
+        super::ime::english_layout(hwnd);
     }
     if darner_gpu::alt_enter(hwnd, message, wparam, lparam) {
         return 0;

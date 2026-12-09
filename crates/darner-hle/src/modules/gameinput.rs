@@ -32,6 +32,13 @@ mod ps5_trigger;
 mod script;
 mod sdl;
 mod stats;
+// Darner's other controllers (F1 > Controls): generic HID pads and the
+// Stadia controller, where XInput reads the pads (`host`).
+mod generic;
+mod stadia;
+// Darner's MAP KEY SPEED (F1 > Controls, `DARNER_KEY_STICK_MENU`).
+mod keymenu;
+pub use keymenu::set_key_stick_menu;
 #[cfg(any(windows, test))]
 mod touchpad;
 
@@ -411,6 +418,16 @@ fn fallback(keys: &[KeyState]) -> PadState {
         left_y: on(b'W') - on(b'S'),
         right_x: on(b'L') - on(b'J'),
         right_y: on(b'I') - on(b'K'),
+    }
+    .scaled_in_menus()
+}
+
+impl PadState {
+    /// MAP KEY SPEED (`keymenu`): both sticks, which only keys push here,
+    /// slower in menus and on the map.
+    fn scaled_in_menus(self) -> PadState {
+        let moved = [self.left_x, self.left_y, self.right_x, self.right_y].iter().any(|&v| v != 0.0);
+        if moved { keymenu::scale(self, keymenu::now(), true) } else { self }
     }
 }
 
@@ -1855,6 +1872,8 @@ mod host {
                 } else {
                     super::playstation::pads_into(&mut self.ps_cache);
                 }
+                // Then the generic pads and the Stadia controller (F1 > Controls).
+                super::generic::others_into(&mut self.ps_cache);
             }
             if CONNECTED[slot].load(Ordering::Relaxed) {
                 let mut state = XINPUT_STATE::default();

@@ -47,10 +47,34 @@ pub fn controls_mode() -> ControlsMode {
             .to_ascii_lowercase();
         match v.as_str() {
             "mnk" | "kbm" | "kb" | "mouse" | "keyboard" => ControlsMode::Mnk,
-            "pad" | "controller" | "gamepad" => ControlsMode::Pad,
+            // Darner's DUALSENSE (NATIVE) is pads only too; `darner run`
+            // turns the PlayStation pads and prompts on for it.
+            "pad" | "controller" | "gamepad" | "dualsense" => ControlsMode::Pad,
             _ => ControlsMode::Auto,
         }
     })
+}
+
+/// `DARNER_MNK` (Darner's MOUSE AND KEYBOARD, F1 > Controls): `1` on, `0`
+/// off, anything else leaves it to `enabled` in `controls.ini`.
+fn mnk_switch(value: Option<&str>) -> Option<bool> {
+    match value.map(str::trim) {
+        Some("1") => Some(true),
+        Some("0") => Some(false),
+        _ => None,
+    }
+}
+
+/// `DARNER_MOUSE_CAPTURE` (F1 > Controls > MOUSE CAPTURE): on unless `0`.
+fn mouse_capture_wanted() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("DARNER_MOUSE_CAPTURE").map_or(true, |v| v.trim() != "0"))
+}
+
+/// Whether a click may capture the cursor: only with mouse & keyboard on
+/// (never otherwise), and MOUSE CAPTURE not turned off.
+fn capture_allowed(mnk: bool, capture: bool) -> bool {
+    mnk && capture
 }
 
 pub fn mnk_enabled() -> bool {
@@ -1150,6 +1174,12 @@ fn store() -> &'static Mutex<LiveStore> {
             && let Some(v) = custom.get("enabled")
         {
             enabled = !(v == "0" || v.eq_ignore_ascii_case("false") || v.eq_ignore_ascii_case("off"));
+        }
+        // Darner's MOUSE AND KEYBOARD switch (`DARNER_MNK`): before the file.
+        if controls_mode() == ControlsMode::Auto
+            && let Some(on) = mnk_switch(std::env::var("DARNER_MNK").ok().as_deref())
+        {
+            enabled = on;
         }
         let profile = load_profile(&mut raw_text, &mut custom);
         let on_off = |v: &str| v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("on");
@@ -2482,7 +2512,9 @@ fn clip_cursor_to_client_center(hwnd: windows_sys::Win32::Foundation::HWND) {
 pub fn set_capture(hwnd: windows_sys::Win32::Foundation::HWND, capture: bool) -> bool {
     let target = hwnd as usize;
     if capture {
-        if target == 0 {
+        // F1 > Controls > MOUSE CAPTURE off: the pointer stays free (and the
+        // mouse plays no part); never captured without mouse & keyboard either.
+        if target == 0 || !capture_allowed(mnk_enabled(), mouse_capture_wanted()) {
             return false;
         }
         let _state_guard = CAPTURE_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -3365,6 +3397,11 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
         trigger_for_seat(keys, mb, cfg.right_trigger_vk, MB_LEFT, 0x01, flying, &cfg.flight);
     let mut left_y = on_any(&cfg.move_up) - on_any(&cfg.move_down);
     let mut left_x = on_any(&cfg.move_right) - on_any(&cfg.move_left);
+    // MAP KEY SPEED (`super::keymenu`): the keys push the sticks less in menus
+    // and on the map; the mouse's share of a stick is left as it is.
+    let key_factor = if keys.is_empty() { 1.0 } else { super::keymenu::now() };
+    left_x *= key_factor;
+    left_y *= key_factor;
     if driving {
         apply_driving_overrides(
             &cfg,
@@ -3459,6 +3496,7 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
     // so diagonal minigame sweeps stay circular instead of sqrt(2) corners.
     if rx == 0.0 && ry == 0.0 {
         (rx, ry) = ijkl_right_stick(keys, flying, &cfg.flight);
+        (rx, ry) = (rx * key_factor, ry * key_factor);
     }
 
     if !driving && !flying && cfg.walk_vks.iter().any(|&vk| bound_vk_held(keys, mb, vk)) {
@@ -3486,6 +3524,23 @@ pub(super) fn mnk_pad(keys: &[KeyState]) -> PadState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn darner_mnk_switch_is_1_or_0_else_the_file() {
+        assert_eq!(mnk_switch(Some("1")), Some(true));
+        assert_eq!(mnk_switch(Some(" 0 ")), Some(false));
+        assert_eq!(mnk_switch(Some("")), None);
+        assert_eq!(mnk_switch(Some("yes")), None);
+        assert_eq!(mnk_switch(None), None);
+    }
+
+    #[test]
+    fn the_mouse_is_never_captured_without_mouse_and_keyboard() {
+        assert!(!capture_allowed(false, true));
+        assert!(!capture_allowed(false, false));
+        assert!(!capture_allowed(true, false));
+        assert!(capture_allowed(true, true));
+    }
 
     static MOUSE_TEST_LOCK: Mutex<()> = Mutex::new(());
 
