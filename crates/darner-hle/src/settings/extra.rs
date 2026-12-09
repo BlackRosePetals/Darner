@@ -33,6 +33,20 @@ pub(super) struct Start {
 }
 
 const OFF_ON: &[(&str, &str)] = &[("0", "menu.choice.off"), ("1", "menu.choice.on")];
+
+/// The preload's worker counts the menu offers, auto first.
+pub const PRELOAD_WORKERS: &[(&str, &str)] = &[
+    ("", "menu.choice.auto"),
+    ("1", "1"),
+    ("2", "2"),
+    ("4", "4"),
+    ("6", "6"),
+    ("8", "8"),
+    ("12", "12"),
+    ("16", "16"),
+    ("24", "24"),
+    ("32", "32"),
+];
 const ON_OFF: &[(&str, &str)] = &[("1", "menu.choice.on"), ("0", "menu.choice.off")];
 
 /// Every start option, by its key in `LAYOUT` (`+key`).
@@ -213,6 +227,9 @@ pub(super) const STARTS: &[Start] = &[
         values: &[("", "menu.value.default"), ("4096", "4096 MB"), ("6144", "6144 MB"), ("8192", "8192 MB"), ("10240", "10240 MB"), ("12288", "12288 MB")],
         first: Some("--card-budget"),
     },
+    // Darner's PRECOMPILE WORKERS (Tools): the workers of the next shader preload
+    // (`darner preload`, `DARNER_PRELOAD_JOBS`); auto is each step's own default.
+    Start { key: "preload_workers", store: Store::Menu, values: PRELOAD_WORKERS, first: Some("DARNER_PRELOAD_JOBS") },
     Start {
         key: "graphics_preset",
         store: Store::Menu,
@@ -524,15 +541,43 @@ pub(super) fn toggle_performance_preset(s: &mut State) {
 /// variables `darner run` set from the menu's file are left out, so the new
 /// run reads that file again. False if the new run could not be started.
 pub(super) fn restart() -> bool {
+    restart_then(None)
+}
+
+/// F1's PRELOAD SHADERS (Darner's Tools action): keeps the list of the
+/// title's pipelines, ends this run and starts darner again with
+/// `DARNER_PRELOAD=1` for that start alone, which preloads every shader
+/// before the title (`darner preload`, the app's `preload/start.rs`). False if
+/// the new run could not be started.
+pub fn restart_to_preload() -> bool {
+    restart_then(Some("DARNER_PRELOAD"))
+}
+
+/// F1's CLEAR SHADER CACHE (Darner's Tools action): ends this run and starts
+/// darner again with `DARNER_CLEAR_SHADERS=1` for that start alone, which
+/// deletes the shaders and pipelines made so far before the title
+/// (`darner clear-shaders`). False if the new run could not be started.
+pub fn restart_to_clear_shaders() -> bool {
+    restart_then(Some("DARNER_CLEAR_SHADERS"))
+}
+
+/// [`restart`], with `switch` set to `1` for the new start. With a switch
+/// the list of the title's pipelines and the blobs still queued are written
+/// first, so that the new start's preload has every pipeline of this run.
+fn restart_then(switch: Option<&str>) -> bool {
     let Ok(exe) = std::env::current_exe() else { return false };
     let mut cmd = std::process::Command::new(exe);
     cmd.args(std::env::args_os().skip(1));
     for var in SET_BY_MENU.lock().unwrap_or_else(|e| e.into_inner()).iter() {
         cmd.env_remove(var);
     }
+    if let Some(switch) = switch {
+        cmd.env(switch, "1");
+        darner_gpu::pipeline::save_pipeline_cache();
+    }
     match cmd.spawn() {
         Ok(_) => {
-            println!("settings       menu: restarting");
+            println!("settings       menu: restarting{}", switch.map(|s| format!(" with {s}=1")).unwrap_or_default());
             crate::modules::gameinput::shutdown();
             std::process::exit(0);
         }
@@ -777,5 +822,15 @@ mod tests {
                 seen.push(v);
             }
         }
+    }
+
+    /// The preload's workers row offers auto first and counts the app's
+    /// `DARNER_PRELOAD_JOBS` reads as numbers.
+    #[test]
+    fn the_preload_workers_row_is_auto_then_counts() {
+        let i = start("preload_workers").expect("preload_workers");
+        assert_eq!(STARTS[i].first, Some("DARNER_PRELOAD_JOBS"));
+        assert_eq!(STARTS[i].values[0], ("", "menu.choice.auto"));
+        assert!(STARTS[i].values[1..].iter().all(|(v, _)| v.parse::<usize>().is_ok_and(|n| n > 0)));
     }
 }

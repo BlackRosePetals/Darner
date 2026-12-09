@@ -32,11 +32,8 @@ pub fn run(
     }
 
     let title_dir = exe.parent().unwrap_or(Path::new("."));
-    // A missing manifest leaves id 0 and no storage quota.
-    let manifest =
-        std::fs::read_to_string(title_dir.join("MicrosoftGame.config")).unwrap_or_default();
-    let title = darner_hle::runtime::Title::from_manifest(&manifest);
-    let settings = cfg.data_dir.join(format!("{:08X}", title.id)).join("settings.ini");
+    let title = title_of(exe);
+    let settings = title_settings(&cfg, &title);
     let keep = darner_hle::settings::layer_value(&settings, "keep_graphics_pipelines");
     let keep_env = std::env::var_os("DARNER_KEEP_GRAPHICS_PIPELINES");
     darner_hle::modules::d3d12x::configure_graphics_pipeline_residency(keep_graphics_pipelines(
@@ -297,6 +294,28 @@ pub fn run(
     drop(_title_watchdog);
     println!("title exited with {code}");
     Ok(())
+}
+
+/// The title beside `exe`, from its manifest (a missing one leaves id 0 and no
+/// storage quota).
+fn title_of(exe: &Path) -> darner_hle::runtime::Title {
+    let title_dir = exe.parent().unwrap_or(Path::new("."));
+    let manifest = std::fs::read_to_string(title_dir.join("MicrosoftGame.config")).unwrap_or_default();
+    darner_hle::runtime::Title::from_manifest(&manifest)
+}
+
+/// The title's settings file (`settings.ini` in its data folder).
+fn title_settings(cfg: &darner_core::Config, title: &darner_hle::runtime::Title) -> std::path::PathBuf {
+    cfg.data_dir.join(format!("{:08X}", title.id)).join("settings.ini")
+}
+
+/// The folder a run of the title at `exe` keeps its pipelines in
+/// ([`pipelines_dir`]), for the preloader (`crate::preload`); without `exe`,
+/// `DARNER_PIPELINE_CACHE_DIR`, else the cache's `pipelines`.
+pub(crate) fn pipelines_for(exe: Option<&Path>) -> Result<std::path::PathBuf> {
+    let cfg = darner_core::Config::load()?;
+    let settings = exe.map_or_else(std::path::PathBuf::new, |exe| title_settings(&cfg, &title_of(exe)));
+    pipelines_dir(&cfg, &settings)
 }
 
 /// The folder compiled pipelines are kept in: `DARNER_PIPELINE_CACHE_DIR`,
@@ -893,7 +912,7 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
     let Ok(storage) = cfg.data_subdir(&format!("{:08X}/storage", title.id)) else { return (stream, card) };
     let settings = storage.with_file_name("settings.ini");
     let value = |key: &str| darner_hle::settings::menu_value(&settings, key);
-    let vars: [(&str, &'static str, fn(&str) -> Option<&'static str>); 24] = [
+    let vars: [(&str, &'static str, fn(&str) -> Option<&'static str>); 25] = [
         ("controls", "DARNER_CONTROLS", |v| match v {
             "mnk" => Some("mnk"),
             "pad" => Some("pad"),
@@ -948,6 +967,10 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
             _ => None,
         }),
         ("advisor", "DARNER_NO_ADVISOR", |v| (v == "0").then_some("1")),
+        // F1 > Tools > Preload workers: the next preload's (`crate::preload`).
+        ("preload_workers", "DARNER_PRELOAD_JOBS", |v| {
+            darner_hle::settings::PRELOAD_WORKERS.iter().map(|(w, _)| *w).find(|w| !w.is_empty() && *w == v)
+        }),
         ("stretch", "DARNER_STRETCH", |v| (v == "1").then_some("1")),
         ("dlss_preset", "DARNER_DLSS_PRESET", |v| match v {
             "k" => Some("K"),

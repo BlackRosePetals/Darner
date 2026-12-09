@@ -1,0 +1,376 @@
+//! What a start of the game (`darner run --execute`) does about the preloader before the
+//! title runs, as Darner's launcher does: `DARNER_CLEAR_SHADERS=1` (F1's CLEAR SHADER CACHE, or
+//! by hand) deletes the shaders and pipelines made so far; `DARNER_PRELOAD=1` (F1's PRELOAD
+//! SHADERS, or by hand) preloads whatever was done before; and the first start of a new
+//! darner.exe, or one whose cache has the game's list of pipelines but none made from it,
+//! preloads by itself (`DARNER_FIRST_START_PRELOAD=0`: only when asked for).
+//!
+//! The preload runs as `darner preload` in a process of its own, in this console, and the
+//! game starts after it whatever came of it. A finished preload leaves a mark,
+//! `warmed/<hash of darner.exe>` in the cache folder, so the next start does not preload again.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use anyhow::{Context, Result};
+use darner_core::i18n;
+
+/// The folder of the marks, in the cache.
+const MARKS: &str = "warmed";
+
+/// Whether a switch's value asks for it: only `1` (or `on`, `true`, `yes`), case and
+/// surrounding whitespace ignored, so that cmd's `set DARNER_PRELOAD=0 && ...` (which keeps
+/// the space) is off.
+fn asked(value: Option<&str>) -> bool {
+    value.is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "on" | "true" | "yes"))
+}
+
+/// The variable `name` asks for it ([`asked`]); it is taken out of the environment either way,
+/// so that it is for this start alone: neither the game nor a restart from F1 sees it.
+fn take_switch(name: &str) -> bool {
+    let on = asked(std::env::var(name).ok().as_deref());
+    // SAFETY: at the start, before any thread of ours reads the environment.
+    unsafe { std::env::remove_var(name) };
+    on
+}
+
+/// The mark of a finished preload for this darner.exe (its bytes), there or not:
+/// `<cache>/warmed/<16 hex digits>`. `None`: no cache folder, or the exe could not be read.
+pub(crate) fn mark() -> Option<PathBuf> {
+    let cfg = darner_core::Config::load().ok()?;
+    let program = std::env::current_exe().ok()?;
+    mark_in(&cfg.cache_dir, &program)
+}
+
+fn mark_in(cache: &Path, program: &Path) -> Option<PathBuf> {
+    let bytes = std::fs::read(program).ok()?;
+    let hash = blake3::hash(&bytes).to_hex();
+    Some(cache.join(MARKS).join(&hash.as_str()[..16]))
+}
+
+/// Writes the mark of a finished preload. Its presence alone matters.
+pub(crate) fn write_mark(mark: &Path) {
+    let written = mark.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
+        std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(mark).map(drop)
+    });
+    if let Err(e) = written {
+        println!("{}", i18n::format("preload.start.marker_failed", &[&mark.display(), &e]));
+    }
+}
+
+/// The game's list of pipelines is in `pipelines` (what a preload makes from) but no
+/// pipeline was made from it (no blob in any of the blobs' folders): deleted by hand, or
+/// cleared. Without a list a preload has nothing to make, and the game keeps one as it plays.
+fn needs_pipelines(pipelines: &Path) -> bool {
+    fn made_in(dir: &Path) -> bool {
+        std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+            if e.file_type().is_ok_and(|t| t.is_dir()) { made_in(&e.path()) } else { e.metadata().is_ok_and(|m| m.len() > 0) }
+        })
+    }
+    let listed = std::fs::metadata(pipelines.join("created-pipelines.bin")).is_ok_and(|m| m.len() > 8);
+    let blobs = std::fs::read_dir(pipelines)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("blobs-") && e.file_type().is_ok_and(|t| t.is_dir()))
+        .any(|e| made_in(&e.path()));
+    listed && !blobs
+}
+
+/// Whether this start was made by an earlier process (the title's own relaunch).
+fn relaunched() -> bool {
+    std::env::var_os("DARNER_RELAUNCHED_FROM").is_some()
+}
+
+/// What the start does: preload or not, and what to say first. `explicit`: `DARNER_PRELOAD=1`.
+#[derive(Debug, PartialEq, Eq)]
+enum Decision {
+    Skip,
+    /// Preload; `Some(message key)` says why first.
+    Preload(Option<String>),
+}
+
+/// The decision, from: the switch, the mark (`None`: none can be made), the resume record's
+/// verdict (`DARNER_PRELOAD_RESUME=1`), `DARNER_FIRST_START_PRELOAD`, a relaunch, and
+/// whether the cache needs its pipelines made.
+fn decide(
+    explicit: bool,
+    mark_there: Option<bool>,
+    resume: Option<crate::preload_resume::Resume>,
+    first_start_off: bool,
+    relaunched: bool,
+    cache_needs: bool,
+) -> Decision {
+    if explicit {
+        return Decision::Preload(None);
+    }
+    if first_start_off || relaunched {
+        return Decision::Skip;
+    }
+    if mark_there == Some(false) {
+        match resume {
+            Some(crate::preload_resume::Resume::Finished) => {}
+            Some(crate::preload_resume::Resume::Open(Some(left))) => {
+                let key = if left.files { "preload.start.resume_shaders" } else { "preload.start.resume_pipelines" };
+                return Decision::Preload(Some(i18n::format(key, &[&left.count])));
+            }
+            _ => return Decision::Preload(None),
+        }
+    }
+    if cache_needs {
+        return Decision::Preload(Some(i18n::text("preload.start.cache_empty").to_owned()));
+    }
+    Decision::Skip
+}
+
+/// `DARNER_PRELOAD_RESUME=1`: what the record beside `mark` says. A record that says the
+/// preload had finished writes the mark (and goes).
+fn resumed(mark: &Path) -> Option<crate::preload_resume::Resume> {
+    if !crate::preload_resume::on() {
+        return None;
+    }
+    let decision = crate::preload_resume::read(mark)?.decide();
+    if decision == crate::preload_resume::Resume::Finished {
+        write_mark(mark);
+        if mark.is_file() {
+            crate::preload_resume::clear(mark);
+            println!("DARNER_PRELOAD_RESUME: the earlier preload had finished; not preloading again");
+        }
+    }
+    Some(decision)
+}
+
+/// Called by `darner run --execute` once the menu's settings are in the environment (the
+/// preload's process inherits them: the translations depend on them), before the title.
+pub(crate) fn before_run(exe: &Path) {
+    let explicit = take_switch("DARNER_PRELOAD");
+    if take_switch("DARNER_CLEAR_SHADERS")
+        && let Err(e) = clear_shaders(Some(exe))
+    {
+        // Not clearing is said and the start goes on: the game makes what it finds missing.
+        println!("{}", i18n::format("preload.clear.failed", &[&format!("{e:#}")]));
+    }
+    let mark = mark();
+    let resume = mark.as_deref().filter(|m| !m.is_file()).and_then(resumed);
+    let dir = crate::run::pipelines_for(Some(exe)).ok();
+    let decision = decide(
+        explicit,
+        mark.as_deref().map(Path::is_file),
+        resume,
+        std::env::var("DARNER_FIRST_START_PRELOAD").is_ok_and(|v| v.trim() == "0"),
+        relaunched(),
+        dir.as_deref().is_some_and(needs_pipelines),
+    );
+    let Decision::Preload(why) = decision else { return };
+    if let Some(why) = why {
+        println!("{why}");
+    }
+    let began = std::time::Instant::now();
+    let scope = dir.as_deref().map_or("--all", crate::preload_scope::current_argument);
+    let done = std::env::current_exe().and_then(|program| {
+        Command::new(program).arg("preload").arg(exe).arg(scope).arg("--record").status()
+    });
+    let minutes = format!("{:.1}", began.elapsed().as_secs_f64() / 60.0);
+    match done {
+        Ok(s) if s.success() => println!("{}", i18n::format("preload.start.finished", &[&minutes])),
+        Ok(s) => println!("{}", i18n::format("preload.start.stopped", &[&s, &minutes])),
+        Err(e) => println!("{}", i18n::format("preload.start.spawn_failed", &[&e])),
+    }
+}
+
+/// The pipelines' folder's entries `clear_shaders` deletes: the blobs' folders (`blobs-*`),
+/// the game's list of pipelines with its shaders and the lists beside it, and the preload's
+/// own files. Nothing else in a folder the settings may have named is touched.
+fn is_shader_entry(name: &str, dir: bool) -> bool {
+    if dir {
+        return name.starts_with("blobs-");
+    }
+    matches!(
+        name,
+        "created-pipelines.bin"
+            | "created-shaders.bin"
+            | "quad-pipelines.txt"
+            | "drawn-pipelines.txt"
+            | super::DONE_FILE
+            | super::BAD_FILE
+            | super::SLOW_FILE
+            | darner_gpu::pipeline::preload::INDEX_FILE
+    )
+}
+
+fn dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    entries
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            Ok(t) if t.is_file() => e.metadata().map_or(0, |m| m.len()),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// Deletes the translated shaders (`shaders` in `cache`) and the pipelines' entries
+/// ([`is_shader_entry`]) in `pipelines`; returns how many bytes they held. What is not there
+/// is not an error.
+fn clear_shaders_in(cache: &Path, pipelines: &Path) -> std::io::Result<u64> {
+    let mut freed = 0;
+    let shaders = cache.join("shaders");
+    if shaders.is_dir() {
+        freed += dir_size(&shaders);
+        std::fs::remove_dir_all(&shaders)?;
+    }
+    let entries = match std::fs::read_dir(pipelines) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(freed),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let is_dir = entry.file_type()?.is_dir();
+        if !is_shader_entry(&entry.file_name().to_string_lossy(), is_dir) {
+            continue;
+        }
+        if is_dir {
+            freed += dir_size(&entry.path());
+            std::fs::remove_dir_all(entry.path())?;
+        } else {
+            freed += entry.metadata().map_or(0, |m| m.len());
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(freed)
+}
+
+/// F1's CLEAR SHADER CACHE (`DARNER_CLEAR_SHADERS=1` at the start it asks for) and
+/// `darner clear-shaders [EXE]`: deletes what the game's shaders were made into so far, so the
+/// next start makes them again (as the game goes, or all at once with a preload). Settings,
+/// saves and logs are not in the cache and stay; the graphics driver's own copies are in its
+/// shader cache, which Windows' Disk Cleanup (DirectX Shader Cache) clears.
+pub(crate) fn clear_shaders(exe: Option<&Path>) -> Result<()> {
+    let cfg = darner_core::Config::load()?;
+    let pipelines = crate::run::pipelines_for(exe)?;
+    println!("{}", i18n::format("preload.clear.clearing", &[&cfg.cache_dir.display()]));
+    let freed = clear_shaders_in(&cfg.cache_dir, &pipelines)
+        .with_context(|| format!("clearing the shader cache in {} (is the game still running?)", cfg.cache_dir.display()))?;
+    println!("{}", i18n::format("preload.clear.done", &[&format!("{:.0}", freed as f64 / 1e6)]));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::preload_resume::{Left, Resume};
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("darner-preload-start-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_switch_is_on_only_for_its_on_words() {
+        assert!(!asked(None));
+        for off in ["0", "0 ", " 0", "", " ", "off", "OFF", "false", "no"] {
+            assert!(!asked(Some(off)), "{off:?}");
+        }
+        for on in ["1", " 1 ", "on", "True", "yes"] {
+            assert!(asked(Some(on)), "{on:?}");
+        }
+    }
+
+    #[test]
+    fn the_start_preloads_when_asked_new_or_empty_and_not_on_a_relaunch() {
+        use Decision::{Preload, Skip};
+        // Asked for: always, a relaunch and the switch off included.
+        assert_eq!(decide(true, Some(true), None, true, true, false), Preload(None));
+        // The first start of this darner.exe.
+        assert_eq!(decide(false, Some(false), None, false, false, false), Preload(None));
+        // Not with the first-start preload off, nor on the title's own relaunch.
+        assert_eq!(decide(false, Some(false), None, true, false, true), Skip);
+        assert_eq!(decide(false, Some(false), None, false, true, true), Skip);
+        // Marked, and the cache has made pipelines: nothing.
+        assert_eq!(decide(false, Some(true), None, false, false, false), Skip);
+        assert_eq!(decide(false, None, None, false, false, false), Skip);
+        // Marked, but the cache lost them.
+        assert!(matches!(decide(false, Some(true), None, false, false, true), Preload(Some(_))));
+    }
+
+    #[test]
+    fn a_resume_record_finishes_or_says_what_was_left() {
+        use Decision::{Preload, Skip};
+        assert_eq!(decide(false, Some(false), Some(Resume::Finished), false, false, false), Skip);
+        assert!(matches!(decide(false, Some(false), Some(Resume::Open(Some(Left { count: 7, files: false }))), false, false, false), Preload(Some(_))));
+        assert_eq!(decide(false, Some(false), Some(Resume::Open(None)), false, false, false), Preload(None));
+    }
+
+    #[test]
+    fn the_mark_is_by_the_programs_bytes() {
+        let dir = scratch("mark");
+        let (a, b) = (dir.join("a.exe"), dir.join("b.exe"));
+        std::fs::write(&a, b"one build").unwrap();
+        std::fs::write(&b, b"one build").unwrap();
+        let (ma, mb) = (mark_in(&dir, &a).unwrap(), mark_in(&dir, &b).unwrap());
+        std::fs::write(&b, b"another build").unwrap();
+        let other = mark_in(&dir, &b).unwrap();
+        write_mark(&ma);
+        write_mark(&ma);
+        let written = ma.is_file();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(ma, mb);
+        assert_ne!(ma, other);
+        assert!(ma.starts_with(dir.join(MARKS)));
+        assert_eq!(ma.file_name().unwrap().len(), 16);
+        assert!(written, "a mark can be written twice");
+        assert_eq!(mark_in(&dir, &dir.join("missing.exe")), None);
+    }
+
+    #[test]
+    fn a_cache_needs_its_pipelines_when_it_has_the_list_and_no_blob() {
+        let dir = scratch("needs");
+        let no_list = needs_pipelines(&dir);
+        std::fs::write(dir.join("created-pipelines.bin"), [0u8; 64]).unwrap();
+        let list_only = needs_pipelines(&dir);
+        std::fs::create_dir_all(dir.join("blobs-windows-v1-x").join("ab")).unwrap();
+        let empty_folders = needs_pipelines(&dir);
+        std::fs::write(dir.join("blobs-windows-v1-x").join("ab").join("cdef"), [1u8; 40]).unwrap();
+        let with_a_blob = needs_pipelines(&dir);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!no_list);
+        assert!(list_only);
+        assert!(empty_folders);
+        assert!(!with_a_blob);
+    }
+
+    #[test]
+    fn clearing_deletes_the_shaders_and_pipelines_and_nothing_else() {
+        let cache = scratch("clear");
+        let pipelines = cache.join("pipelines");
+        for (path, bytes) in [
+            ("shaders/ab/entry", 10usize),
+            ("pipelines/blobs-windows-v1-x/ab/cd", 20),
+            ("pipelines/created-pipelines.bin", 30),
+            ("pipelines/created-shaders.bin", 40),
+            ("pipelines/drawn-pipelines.txt", 1),
+            ("pipelines/warm-done.txt", 2),
+            ("pipelines/preload-index.bin", 3),
+            ("pipelines/someone-elses.txt", 4),
+            ("images/kept", 5),
+        ] {
+            let path = cache.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, vec![0u8; bytes]).unwrap();
+        }
+        let freed = clear_shaders_in(&cache, &pipelines).unwrap();
+        let left: Vec<bool> = ["shaders", "pipelines/blobs-windows-v1-x", "pipelines/created-pipelines.bin", "pipelines/someone-elses.txt", "images/kept"]
+            .iter()
+            .map(|p| cache.join(p).exists())
+            .collect();
+        let again = clear_shaders_in(&cache, &cache.join("not-there")).unwrap();
+        let _ = std::fs::remove_dir_all(&cache);
+        assert_eq!(freed, 10 + 20 + 30 + 40 + 1 + 2 + 3);
+        assert_eq!(left, [false, false, false, true, true]);
+        assert_eq!(again, 0);
+    }
+}
