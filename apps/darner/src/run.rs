@@ -255,6 +255,9 @@ pub fn run(
     crate::hooks::lod_scale(&hash, image.base());
     crate::hooks::first_person(&hash, image.base());
     crate::hooks::rain_height_range(&hash, image.base());
+    // `DARNER_RECORD_GUARD=0` (on by default; F1 > Advanced): the title's record
+    // sets kept from passing their 16-bit capacity (`record_guard`).
+    crate::record_guard::install(&hash, image.base());
     // The mouse on the world map (build 1.0.2.1 only), before the title runs.
     // SAFETY: the mapped title image; no title thread runs yet.
     unsafe { darner_hle::mapmouse::install(image.base()) };
@@ -1047,6 +1050,16 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
             darner_hle::settings::set_by_menu(var);
             println!("settings       menu: {var}={to}");
         }
+    }
+    // F1 > Advanced (for tests): Darner's switches its working rows ask for.
+    for (var, to) in darner_hle::settings::advanced_start_vars(|key| value(key)) {
+        if std::env::var_os(var).is_some() {
+            continue;
+        }
+        // SAFETY: at the start, before any thread of ours reads the environment.
+        unsafe { std::env::set_var(var, to) };
+        darner_hle::settings::set_by_menu(var);
+        println!("settings       menu: {var}={to}");
     }
     // F1 ReBAR (Darner's default: off until the player turns it on). Off, the
     // layer makes no card memory the CPU maps (`DARNER_GPU_UPLOAD=0`).

@@ -128,6 +128,31 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         ],
     ),
     ("look.tab.tools", &[("look.section.menu", &["*style", "*see", "*text", "*export", "*import", "*restart"]), ("look.section.shaders", &["*preload", "+preload_workers", "*clear_shaders"])]),
+    // Darner's last tab (`super::advanced`), its rows in Darner's order.
+    (
+        "look.tab.advanced",
+        &[
+            (
+                "look.section.renderer",
+                &[
+                    "+early_depth",
+                    "+relay",
+                    "+card_steps",
+                    "+placed_fills",
+                    "+narrow_barriers",
+                    "+indirect_batch",
+                    "+card_buffers_min_kb",
+                    "+port_constants",
+                    "+thin",
+                    "+join_parts",
+                    "+async_submit",
+                    "+recording_threads",
+                    "+bake_flush_narrow",
+                ],
+            ),
+            ("look.section.title_fixes", &["+rain_range", "+record_guard", "+skip_title_asserts"]),
+        ],
+    ),
 ];
 
 /// The untested options' tabs, by their keys.
@@ -282,7 +307,7 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
             let now = super::extra::asked().or(super::extra::heap().flatten());
             Some((super::extra::HEAPS.len(), super::extra::HEAPS.iter().position(|&mb| Some(mb) == now).unwrap_or(0)))
         }
-        Item::Start(i) if !super::extra::fixed(i) => Some((super::extra::STARTS[i].values.len(), super::extra::current(s, i))),
+        Item::Start(i) if !super::extra::fixed(i) && !super::advanced::waiting(i) => Some((super::extra::STARTS[i].values.len(), super::extra::current(s, i))),
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
@@ -558,6 +583,9 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             Some(&Item::Start(i)) if super::extra::fixed(i) => {
                 s.menu.note = Some(t("look.start.fixed").to_owned());
             }
+            Some(&Item::Start(i)) if super::advanced::waiting(i) => {
+                s.menu.note = Some(t("look.start.waiting").to_owned());
+            }
             Some(&Item::Start(i)) => {
                 let n = super::extra::STARTS[i].values.len();
                 let now = super::extra::current(s, i);
@@ -794,7 +822,7 @@ fn view(s: &State) -> View {
                         value: values[at].clone(),
                         control: if off_on { Control::Switch(o.values[at].0 == "1") } else { Control::Choice },
                         values,
-                        dim: fixed,
+                        dim: fixed || super::advanced::waiting(i),
                         pending: false,
                     }
                 }
@@ -931,6 +959,9 @@ fn view(s: &State) -> View {
             };
             if super::extra::fixed(i) {
                 notes.push(darner_core::i18n::format("look.start.fixed_by", &[&o.first.unwrap_or("")]));
+            }
+            if super::advanced::waiting(i) {
+                notes = vec![t("look.start.waiting").to_owned()];
             }
             (
                 t(&format!("look.start.{}.label", o.key)).to_owned(),
@@ -1233,6 +1264,25 @@ mod tests {
         assert_eq!(untested_tab("texture_distance_hd_models"), 2);
         assert_eq!(untested_tab("object_detail_distance"), 2);
         assert_eq!(untested_tab("lighting_quality"), 0);
+    }
+
+    /// Darner's Advanced tab is the layout's last, after Tools, and every row
+    /// of it is a start option with its label and description.
+    #[test]
+    fn the_advanced_tab_is_last_and_its_rows_are_start_options() {
+        let (name, sections) = LAYOUT.last().expect("tabs");
+        assert_eq!(*name, "look.tab.advanced");
+        assert_eq!(LAYOUT[LAYOUT.len() - 2].0, "look.tab.tools");
+        let keys: Vec<&str> = sections.iter().flat_map(|(_, keys)| keys.iter().copied()).collect();
+        assert_eq!(keys.len(), super::super::advanced::WAITING.len() + super::super::advanced::WORKING.len());
+        for k in keys {
+            let key = k.strip_prefix('+').expect("a start option");
+            assert!(super::super::extra::start(key).is_some(), "{key}");
+            for part in ["label", "about"] {
+                let id = format!("look.start.{key}.{part}");
+                assert!(darner_core::i18n::lookup(&id).is_some(), "{id}");
+            }
+        }
     }
 
     #[test]
