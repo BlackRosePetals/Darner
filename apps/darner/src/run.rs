@@ -84,7 +84,19 @@ pub fn run(
     darner_hle::modules::files::mount_at('G', title_dir);
     let temp = cfg.data_subdir(&format!("{:08X}/temp", title.id))?;
     darner_hle::modules::files::mount_at('T', &temp);
+    // F1's IMPORT SAVE staged a save: put in place before the title reads its storage
+    // (`darner_hle::save_share`); EXPORT and IMPORT use the data and `Saves` folders.
+    if let Some(data) = storage.parent()
+        && let Some(line) = darner_hle::save_share::start(data, title_dir)
+    {
+        println!("saves          {line}");
+    }
     darner_hle::runtime::set_title(darner_hle::runtime::Title { storage, ..title });
+    // The first start offers auto-detect's picks for this PC, once (F1 > Tools > AUTO-DETECT
+    // runs it again), before the console and the settings are read.
+    if console.is_none() {
+        darner_hle::settings::first_start_auto_detect(&darner_hle::runtime::title().settings_file());
+    }
     // The command line's console, else the one chosen in the settings menu
     // (kept beside the settings file), else Series X.
     let chosen = darner_hle::settings::chosen_console(&darner_hle::runtime::title().settings_file());

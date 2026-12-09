@@ -248,8 +248,17 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
 }
 
 fn main() -> Result<()> {
+    // The folders picked in F1 (Tools) into the environment, and their files moved the first
+    // start after a pick (`darner_core::folders`), before anything reads them or starts a thread.
+    // Not for help, nor for F1's log zip, which runs beside the game and must move nothing.
+    let asks_help = std::env::args().skip(1).any(|a| matches!(a.as_str(), "-h" | "--help" | "-V" | "--version" | "help" | "zip-logs"));
+    // SAFETY: no other thread yet.
+    let folder_lines = if asks_help { Vec::new() } else { unsafe { darner_core::folders::apply() } };
     agility::choose();
     darner_core::logging::init();
+    for line in &folder_lines {
+        println!("folders        {line}");
+    }
     darner_tracy::thread_name("darner-main");
     darner_tracy::wait_for_profiler();
     let cli = Cli::parse();
