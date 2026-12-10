@@ -47,7 +47,11 @@ fn shared_on() -> bool {
 }
 
 /// `<cache>/warmed/shared-<16 hex digits>` of the translator id, the card's name and its driver.
-fn shared_mark_in(cache: &Path, translator: &str, card: &str, driver: i64) -> PathBuf {
+/// `None`: the driver version is not known (0), so there is nothing to share by.
+fn shared_mark_in(cache: &Path, translator: &str, card: &str, driver: i64) -> Option<PathBuf> {
+    if driver == 0 {
+        return None;
+    }
     let mut h = blake3::Hasher::new();
     h.update(b"shared-preload");
     h.update(translator.as_bytes());
@@ -55,18 +59,22 @@ fn shared_mark_in(cache: &Path, translator: &str, card: &str, driver: i64) -> Pa
     h.update(card.as_bytes());
     h.update(&[0]);
     h.update(&driver.to_le_bytes());
-    cache.join(MARKS).join(format!("shared-{}", &h.finalize().to_hex().as_str()[..16]))
+    Some(cache.join(MARKS).join(format!("shared-{}", &h.finalize().to_hex().as_str()[..16])))
 }
 
 /// The mark of a finished preload for this darner.exe (its bytes), there or not:
 /// `<cache>/warmed/<16 hex digits>`; with `DARNER_WARM_SHARED=1`, `warmed/shared-<16 hex digits>`
-/// by translator, card and driver. `None`: no cache folder, or the exe could not be read (or,
-/// shared, no card). The resume record (`.partial`) is named after whichever mark this is.
+/// by translator, card and driver (the card the host device is made on, `DARNER_ADAPTER` too). With
+/// no card or no driver version known the mark is this exe's, as without the switch. `None`: no
+/// cache folder, or the exe could not be read. The resume record (`.partial`) is named after whichever mark this is.
 pub(crate) fn mark() -> Option<PathBuf> {
     let cfg = darner_core::Config::load().ok()?;
     if shared_on() {
-        let (card, driver) = darner_gpu::smallcard::card_and_driver()?;
-        return Some(shared_mark_in(&cfg.cache_dir, &darner_gpu::shader_cache::translator_id(), &card, driver));
+        if let Some((card, driver)) = darner_gpu::smallcard::card_and_driver()
+            && let Some(shared) = shared_mark_in(&cfg.cache_dir, &darner_gpu::shader_cache::translator_id(), &card, driver)
+        {
+            return Some(shared);
+        }
     }
     let program = std::env::current_exe().ok()?;
     mark_in(&cfg.cache_dir, &program)
@@ -410,15 +418,31 @@ mod tests {
     #[test]
     fn the_shared_mark_is_by_translator_card_and_driver() {
         let cache = Path::new("c");
-        let a = shared_mark_in(cache, "t1", "card", 7);
-        assert_eq!(a, shared_mark_in(cache, "t1", "card", 7));
-        assert_ne!(a, shared_mark_in(cache, "t2", "card", 7), "translator");
-        assert_ne!(a, shared_mark_in(cache, "t1", "card2", 7), "card");
-        assert_ne!(a, shared_mark_in(cache, "t1", "card", 8), "driver");
+        let a = shared_mark_in(cache, "t1", "card", 7).unwrap();
+        assert_eq!(a, shared_mark_in(cache, "t1", "card", 7).unwrap());
+        assert_ne!(a, shared_mark_in(cache, "t2", "card", 7).unwrap(), "translator");
+        assert_ne!(a, shared_mark_in(cache, "t1", "card2", 7).unwrap(), "card");
+        assert_ne!(a, shared_mark_in(cache, "t1", "card", 8).unwrap(), "driver");
         let name = a.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.starts_with("shared-") && name.len() == "shared-".len() + 16);
         assert!(a.starts_with(Path::new("c").join(MARKS)));
         assert_eq!(crate::preload_resume::path_for(&a).file_name().unwrap().to_string_lossy(), format!("{name}.partial"));
+    }
+
+    #[test]
+    fn an_unknown_driver_is_not_shared() {
+        assert_eq!(shared_mark_in(Path::new("c"), "t1", "card", 0), None);
+    }
+
+    #[test]
+    fn switching_cards_with_the_first_cards_blobs_present_preloads() {
+        let cache = Path::new("c");
+        let a = shared_mark_in(cache, "t1", "Card A", 7).unwrap();
+        let b = shared_mark_in(cache, "t1", "Card B", 7).unwrap();
+        assert_ne!(a, b);
+        // A has finished (its mark is there); B has no mark and A's blobs are in the cache.
+        assert_eq!(decide(false, Some(true), None, false, false, false), Decision::Skip);
+        assert_eq!(decide(false, Some(false), None, false, false, false), Decision::Preload(None));
     }
 
     #[test]
